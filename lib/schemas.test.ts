@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { ProductInput } from "./schemas";
+import { formatVND } from "./utils";
+
+const errorOf = (input: object, field: string) => {
+  const r = ProductInput.safeParse(input);
+  return r.success ? null : r.error.issues.find((i) => i.path[0] === field)?.message;
+};
+
+describe("ProductInput", () => {
+  it("Quick Add chỉ cần tên; ô trống thành null, status mặc định inbox", () => {
+    expect(ProductInput.parse({ name: "  Máy xay  ", sale_price: "179000", commission_rate: "8.5" })).toMatchObject({
+      name: "Máy xay",
+      sale_price: 179000,
+      commission_rate: 8.5,
+      product_url: null,
+      category: null,
+      status: "inbox",
+    });
+  });
+
+  it("từ chối tên rỗng, % hoa hồng ngoài 0–100, rating > 5, giá âm", () => {
+    expect(errorOf({ name: "" }, "name")).toBeDefined();
+    expect(errorOf({ name: "a", commission_rate: "150" }, "commission_rate")).toBeDefined();
+    expect(errorOf({ name: "a", commission_rate: "-1" }, "commission_rate")).toBeDefined();
+    expect(errorOf({ name: "a", rating: "5.1" }, "rating")).toBeDefined();
+    expect(errorOf({ name: "a", sale_price: "-5" }, "sale_price")).toBeDefined();
+    expect(errorOf({ name: "a", sold_count: "1.5" }, "sold_count")).toBeDefined();
+    expect(errorOf({ name: "a", sale_price: "abc" }, "sale_price")).toBe("Phải là số");
+  });
+
+  it("chỉ nhận link http/https", () => {
+    expect(errorOf({ name: "a", product_url: "not a url" }, "product_url")).toBeDefined();
+    expect(errorOf({ name: "a", product_url: "javascript:alert(1)" }, "product_url")).toBeDefined();
+    expect(ProductInput.safeParse({ name: "a", product_url: "https://shop.tiktok.com/p/1" }).success).toBe(true);
+  });
+
+  it("từ chối status lạ", () => {
+    expect(errorOf({ name: "a", status: "done" }, "status")).toBeDefined();
+  });
+});
+
+describe("formatVND", () => {
+  it("định dạng 179.000đ, làm tròn phần lẻ, null → —", () => {
+    expect(formatVND(179000)).toBe("179.000đ");
+    expect(formatVND("15215.50")).toBe("15.216đ");
+    expect(formatVND(null)).toBe("—");
+  });
+});

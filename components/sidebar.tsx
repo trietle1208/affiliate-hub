@@ -38,7 +38,7 @@ export function SidebarNav() {
     <nav className="flex flex-col gap-6 px-3">
       {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-1">
-          <p className="px-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground">
+          <p className="px-3 pb-1 text-xs font-semibold tracking-wider text-muted-foreground">
             {group.label}
           </p>
           {group.items.map(({ href, label, icon: Icon }) => {
@@ -50,13 +50,13 @@ export function SidebarNav() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                  "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-150",
                   active
-                    ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                    : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                    ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-sidebar-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-sidebar-foreground",
                 )}
               >
-                <Icon className="size-4" />
+                <Icon className="size-[18px]" aria-hidden />
                 {label}
               </Link>
             );
