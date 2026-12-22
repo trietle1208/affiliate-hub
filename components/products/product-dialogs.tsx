@@ -40,6 +40,47 @@ export function QuickAddButton() {
   );
 }
 
+function EditDialog({
+  id,
+  initial,
+  open,
+  onOpenChange,
+}: {
+  id: string;
+  initial: ProductFormValues;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Sửa sản phẩm</DialogTitle>
+        </DialogHeader>
+        <ProductForm
+          full
+          defaultValues={initial}
+          submitLabel="Lưu"
+          action={(values) => updateProduct(id, values)}
+          onClose={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function EditProductButton({ id, initial }: { id: string; initial: ProductFormValues }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <PencilIcon /> Sửa
+      </Button>
+      <EditDialog id={id} initial={initial} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 export function RowActions({
   id,
   name,
@@ -74,20 +115,7 @@ export function RowActions({
         <Trash2Icon />
       </Button>
 
-      <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Sửa sản phẩm</DialogTitle>
-          </DialogHeader>
-          <ProductForm
-            full
-            defaultValues={initial}
-            submitLabel="Lưu"
-            action={(values) => updateProduct(id, values)}
-            onClose={() => setEditing(false)}
-          />
-        </DialogContent>
-      </Dialog>
+      <EditDialog id={id} initial={initial} open={editing} onOpenChange={setEditing} />
 
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent>

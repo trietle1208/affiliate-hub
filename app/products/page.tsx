@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { ImageIcon, PackageSearchIcon } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { ALL, SORT_OPTIONS, type ProductSort } from "@/components/products/meta";
 import { RowActions } from "@/components/products/product-dialogs";
 import { ProductsToolbar } from "@/components/products/products-toolbar";
+import { ScoreBadge } from "@/components/products/score-badge";
 import { StatusSelect } from "@/components/products/status-select";
 import {
   Table,
@@ -14,29 +16,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { sql } from "@/lib/db";
-import { PRODUCT_STATUSES, type ProductFormValues, type ProductStatus } from "@/lib/schemas";
-import { cn, formatVND } from "@/lib/utils";
-
-// numeric/bigint của Postgres về tới đây dưới dạng chuỗi.
-type ProductRow = {
-  id: string;
-  name: string;
-  product_url: string | null;
-  tiktok_product_id: string | null;
-  shop_name: string | null;
-  category: string | null;
-  image_path: string | null;
-  original_price: string | null;
-  sale_price: string | null;
-  commission_rate: string | null;
-  estimated_commission: string | null;
-  rating: string | null;
-  sold_count: string | null;
-  status: ProductStatus;
-  score: string | null;
-  notes: string | null;
-  updated_at: Date;
-};
+import { toFormValues, type ProductRow } from "@/lib/products";
+import { PRODUCT_STATUSES } from "@/lib/schemas";
+import { formatVND } from "@/lib/utils";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
@@ -53,32 +35,6 @@ function orderBy(sort: ProductSort) {
     default:
       return sql`updated_at desc`;
   }
-}
-
-function ScoreBadge({ score }: { score: string | null }) {
-  if (score === null) return <span className="text-muted-foreground">—</span>;
-  const n = Number(score);
-  const tone =
-    n >= 75 ? "bg-emerald-50 text-emerald-700" : n >= 50 ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-700";
-  return <span className={cn("inline-block min-w-9 rounded-md px-2 py-0.5 text-center text-xs font-bold", tone)}>{n}</span>;
-}
-
-function toFormValues(r: ProductRow): ProductFormValues {
-  const num = (v: string | null) => (v === null ? "" : String(Number(v)));
-  return {
-    name: r.name,
-    product_url: r.product_url ?? "",
-    tiktok_product_id: r.tiktok_product_id ?? "",
-    shop_name: r.shop_name ?? "",
-    category: r.category ?? "",
-    original_price: num(r.original_price),
-    sale_price: num(r.sale_price),
-    commission_rate: num(r.commission_rate),
-    rating: num(r.rating),
-    sold_count: num(r.sold_count),
-    status: r.status,
-    notes: r.notes ?? "",
-  };
 }
 
 async function ProductList({ searchParams }: { searchParams: PageProps<"/products">["searchParams"] }) {
@@ -163,9 +119,13 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="truncate font-semibold" title={r.name}>
+                      <Link
+                        href={`/products/${r.id}`}
+                        className="block truncate font-semibold hover:text-primary hover:underline"
+                        title={r.name}
+                      >
                         {r.name}
-                      </p>
+                      </Link>
                       {r.shop_name && <p className="truncate text-xs text-muted-foreground">{r.shop_name}</p>}
                     </div>
                   </div>

@@ -20,7 +20,7 @@ import { STATUS_ITEMS, STATUS_META } from "./meta";
 
 type TextName = Exclude<keyof ProductFormValues, "status">;
 
-const textareaClass =
+export const textareaClass =
   "min-h-24 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 /** `full` = mọi trường của products (trừ score, image_path); mặc định là Quick Add. */

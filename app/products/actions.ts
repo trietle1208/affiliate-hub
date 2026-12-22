@@ -24,7 +24,7 @@ export async function createProduct(input: ProductFormValues): Promise<ActionRes
   const p = parse(input);
   if ("fail" in p) return p.fail;
   await sql`insert into products ${sql(p.data)}`;
-  revalidatePath("/products");
+  revalidatePath("/products", "layout");
   return { ok: true };
 }
 
@@ -35,7 +35,7 @@ export async function updateProduct(id: string, input: ProductFormValues): Promi
   if ("fail" in p) return p.fail;
   const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products");
+  revalidatePath("/products", "layout");
   return { ok: true };
 }
 
@@ -43,7 +43,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
   if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
   await sql`delete from products where id = ${idOk.data}`;
-  revalidatePath("/products");
+  revalidatePath("/products", "layout");
   return { ok: true };
 }
 
@@ -53,6 +53,16 @@ export async function setProductStatus(id: string, status: string): Promise<Acti
   if (!idOk.success || !statusOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
   const r = await sql`update products set status = ${statusOk.data} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products");
+  revalidatePath("/products", "layout");
+  return { ok: true };
+}
+
+export async function saveProductNotes(id: string, notes: string): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  const notesOk = ProductInput.shape.notes.safeParse(notes);
+  if (!idOk.success || !notesOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
+  const r = await sql`update products set notes = ${notesOk.data} where id = ${idOk.data}`;
+  if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
+  revalidatePath("/products", "layout");
   return { ok: true };
 }
