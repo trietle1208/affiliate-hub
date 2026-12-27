@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AiSettings, CriterionInput, parseInlineField, ProductInput } from "./schemas";
+import { AiSettings, CriterionInput, ImageInput, NewVideoInput, parseForm, parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
@@ -98,5 +98,42 @@ describe("CriterionInput", () => {
     const { weight } = CriterionInput.shape;
     expect(weight.parse("12,5")).toBe(12.5);
     for (const bad of ["", "abc", "0", "101"]) expect(weight.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("NewVideoInput", () => {
+  it("chỉ cần link; ô trống thành null", () => {
+    expect(NewVideoInput.parse({ video_url: " https://www.tiktok.com/@a/video/1 ", title: "" })).toEqual({
+      video_url: "https://www.tiktok.com/@a/video/1",
+      title: null,
+      creator_name: null,
+      category: null,
+      content_type: null,
+      duration_seconds: null,
+      notes: null,
+    });
+  });
+
+  it("báo lỗi theo từng ô", () => {
+    const r = parseForm(NewVideoInput, { video_url: "javascript:alert(1)", content_type: "toString", duration_seconds: "1,5" });
+    expect(r).toMatchObject({
+      ok: false,
+      errors: {
+        video_url: "Link không hợp lệ (cần http/https)",
+        content_type: "Loại nội dung không hợp lệ",
+        duration_seconds: "Phải là số nguyên",
+      },
+    });
+  });
+});
+
+describe("ImageInput", () => {
+  const file = (size: number, type: string) => new File([new Uint8Array(size)], "a", { type });
+
+  it("chỉ nhận JPG, PNG, WebP tối đa 5 MB", () => {
+    for (const type of ["image/jpeg", "image/png", "image/webp"]) expect(ImageInput.safeParse(file(10, type)).success).toBe(true);
+    for (const type of ["image/svg+xml", "image/gif", "text/html", ""]) expect(ImageInput.safeParse(file(10, type)).success).toBe(false);
+    expect(ImageInput.safeParse(file(5 * 1024 * 1024 + 1, "image/png")).success).toBe(false);
+    expect(ImageInput.safeParse("a.png").success).toBe(false);
   });
 });

@@ -1,5 +1,11 @@
 export { cn } from "cn"
 
+/** Một giá trị của searchParams; tham số lặp lại thì lấy cái đầu. */
+export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ""
+
+/** Mẫu cho `ilike`. Escape ký tự đặc biệt để "100%" tìm đúng chuỗi đó. */
+export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`
+
 /** 179000 → "179.000đ" (VND không có phần lẻ). */
 export function formatVND(value: number | string | null) {
   if (value === null) return "—"

@@ -67,6 +67,45 @@ export function parseInlineField(field: unknown, value: unknown) {
 /** Giá trị form (toàn chuỗi) — đầu vào của schema. */
 export type ProductFormValues = z.input<typeof ProductInput>;
 
+/** Loại nội dung của video và nhãn hiển thị. */
+export const CONTENT_TYPES = {
+  review: "Đánh giá",
+  demo: "Trình diễn",
+  problem_solution: "Vấn đề và giải pháp",
+  comparison: "So sánh",
+  unboxing: "Mở hộp",
+  storytelling: "Kể chuyện",
+  before_after: "Trước và sau",
+  testimonial: "Người dùng chia sẻ",
+} as const;
+export type ContentType = keyof typeof CONTENT_TYPES;
+export const isContentType = (v: string): v is ContentType => Object.hasOwn(CONTENT_TYPES, v);
+
+export const VideoInput = z.object({
+  title: optText,
+  creator_name: optText,
+  category: optText,
+  content_type: optText.pipe(z.string().refine(isContentType, "Loại nội dung không hợp lệ").nullable()),
+  duration_seconds: optNum(1, 36_000, { int: true }),
+  notes: optText,
+});
+export type VideoFormValues = z.input<typeof VideoInput>;
+
+export const LinkInput = z
+  .string()
+  .trim()
+  .max(2000, "Link quá dài")
+  .pipe(z.url({ protocol: /^https?$/, message: "Link không hợp lệ (cần http/https)" }));
+export const NewVideoInput = VideoInput.extend({ video_url: LinkInput });
+
+/** Loại ảnh nhận được và đuôi file khi lưu. */
+export const IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+export const ImageInput = z
+  .file("Ảnh không hợp lệ")
+  .min(1, "Ảnh trống")
+  .max(5 * 1024 * 1024, "Ảnh tối đa 5 MB")
+  .mime(Object.keys(IMAGE_TYPES) as (keyof typeof IMAGE_TYPES)[], "Chỉ nhận ảnh JPG, PNG hoặc WebP");
+
 export const RatingsInput = z.record(z.string(), z.number().int().min(1).max(10));
 
 /** Một dòng ở Cài đặt, phần Chấm điểm. Thứ tự là vị trí trong danh sách gửi lên. */
@@ -103,3 +142,12 @@ export const fieldRule = (schema: z.ZodType) => (value: unknown) => {
   const r = schema.safeParse(value);
   return r.success || r.error.issues[0].message;
 };
+
+/** Kiểm tra dữ liệu form ở Server Action; lỗi trả về theo từng ô. */
+export function parseForm<T extends z.ZodType>(schema: T, input: unknown) {
+  const r = schema.safeParse(input);
+  if (r.success) return { ok: true as const, data: r.data };
+  const errors: Record<string, string> = {};
+  for (const i of r.error.issues) errors[String(i.path[0])] ??= i.message;
+  return { ok: false as const, message: "Dữ liệu chưa hợp lệ", errors };
+}

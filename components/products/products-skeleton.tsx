@@ -24,10 +24,10 @@ export function ProductPanelSkeleton() {
   );
 }
 
-/** Khung chờ cùng hình dạng với thanh lọc và bảng sản phẩm. */
-export function ProductsSkeleton() {
+/** Khung chờ cùng hình dạng với thanh lọc và bảng của Sản phẩm, Video. */
+export function ProductsSkeleton({ label = "Đang tải sản phẩm" }: { label?: string }) {
   return (
-    <div role="status" aria-label="Đang tải sản phẩm">
+    <div role="status" aria-label={label}>
       <div className="flex h-12 items-center gap-2 border-b bg-card px-6">
         <Skeleton className="h-8 w-[220px]" />
         <Skeleton className="h-8 w-[140px]" />

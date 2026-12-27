@@ -1,0 +1,13 @@
+import { ALL } from "@/components/products/meta";
+
+/** Trạng thái của màn Video nằm trên URL: bộ lọc và video đang mở. */
+export type VideosView = { q: string; category: string; type: string; id: string | null };
+
+export function videosHref(v: VideosView) {
+  const p = new URLSearchParams();
+  if (v.q) p.set("q", v.q);
+  if (v.category !== ALL) p.set("category", v.category);
+  if (v.type !== ALL) p.set("type", v.type);
+  if (v.id) p.set("id", v.id);
+  return p.size ? `/videos?${p}` : "/videos";
+}

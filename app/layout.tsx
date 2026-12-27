@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Be_Vietnam_Pro, Inter } from "next/font/google";
-import { QuickAddButton } from "@/components/products/product-dialogs";
+import { CategoryOptions } from "@/components/category-options";
+import { QuickAddButton } from "@/components/quick-add";
 import { SidebarNav } from "@/components/sidebar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -51,6 +52,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main id="main" className="ml-[200px] flex min-h-screen flex-col">
             {children}
           </main>
+          <Suspense>
+            <CategoryOptions />
+          </Suspense>
           <Toaster />
         </ThemeProvider>
       </body>

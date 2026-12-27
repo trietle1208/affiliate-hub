@@ -12,7 +12,7 @@ Mỗi lần chỉ làm **một** file phase. Không làm trước việc của p
 
 ## Quy ước
 - Đọc/ghi dữ liệu bằng Server Actions trong `app/<route>/actions.ts`. Route API (`app/api/`) chỉ dùng cho AI và phục vụ file.
-- Mọi input từ form hoặc từ bên ngoài (URL, oEmbed, output AI) phải validate bằng Zod trước khi ghi DB.
+- Mọi input từ form hoặc từ bên ngoài (URL, ảnh, output AI) phải validate bằng Zod trước khi ghi DB.
 - Câu SQL luôn dùng tagged template của postgres.js (`sql\`... ${value}\``), không bao giờ nối chuỗi.
 - Thay đổi schema = thêm file mới `db/migrations/NNN_ten.sql`; không sửa file migration đã chạy.
 - Lịch sử giá/hoa hồng do trigger trong DB ghi; app không tự insert vào `product_history`.

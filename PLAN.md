@@ -28,7 +28,7 @@ Thiết kế trong chat hợp lý nhưng rộng cho một người dùng. Em gi�
 | Inngest background jobs | Không dùng | Một lần phân tích AI chỉ vài chục giây, gọi thẳng từ route handler |
 | Phân tích từ URL / file video | MVP: dán transcript + caption | TikTok không có API lấy nội dung video bất kỳ; tải video về vi phạm điều khoản. Upload file + speech-to-text để Phase 2 |
 
-**Thêm vào** (chat chưa nói): **TikTok oEmbed** (`https://www.tiktok.com/oembed?url=...`) là endpoint công khai, hợp lệ, trả về title, author, thumbnail → Quick Save Video chỉ cần dán link.
+**Không dùng TikTok oEmbed** (đổi ở phase 07, 27/12/2026): endpoint không còn trả title, author, thumbnail. Dán link chỉ tự điền được người đăng (đọc từ `/@ten/` trong link). Tiêu đề nhập tay, ảnh thì dán ảnh chụp màn hình hoặc chọn file.
 
 ---
 
@@ -46,7 +46,7 @@ Thiết kế trong chat hợp lý nhưng rộng cho một người dùng. Em gi�
 | Form | React Hook Form + Zod | |
 | Biểu đồ | Recharts | |
 | AI | `@anthropic-ai/sdk`, model `claude-opus-5-5` | Gọi từ server; xem mục 5 |
-| Ảnh | Thư mục `data/uploads/`, phục vụ qua route `/api/files/[name]` | Thumbnail TikTok phải tải về vì URL gốc sẽ hết hạn |
+| Ảnh | Thư mục `data/uploads/`, phục vụ qua route `/api/files/[name]` | Người dùng dán hoặc chọn ảnh, JPG/PNG/WebP tối đa 5 MB |
 | Test | Vitest | Chỉ cho logic: chấm điểm, ER, validate output AI |
 
 Yêu cầu máy: Node 24 (đã có), Docker (đã có).
@@ -78,7 +78,8 @@ affiliate-hub/
     ├── schemas.ts              # Zod schemas = types
     ├── scoring.ts (+ .test.ts)
     ├── metrics.ts (+ .test.ts) # engagement rate
-    ├── tiktok.ts               # oEmbed + tải thumbnail
+    ├── tiktok.ts (+ .test.ts)  # nhận dạng, chuẩn hóa link TikTok
+    ├── uploads.ts              # lưu, đọc, xóa ảnh trong data/uploads
     └── ai.ts                   # Anthropic client + prompt
 ```
 
@@ -165,8 +166,8 @@ create table videos (
   id uuid primary key default gen_random_uuid(),
   video_url text not null unique,
   creator_name text,
-  title text,                                -- caption từ oEmbed
-  thumbnail_path text,                       -- file trong data/uploads (URL TikTok sẽ hết hạn)
+  title text,                                -- nhập tay
+  thumbnail_path text,                       -- file trong data/uploads
   duration_seconds int,
   category text,
   content_type text,                         -- review, demo, problem_solution, comparison, unboxing, storytelling, before_after, testimonial
@@ -378,7 +379,7 @@ Lên hosted (Vercel + Supabase/Neon, thêm đăng nhập) · bulk update status 
 ## 8. Rủi ro & lưu ý
 
 - **Không có API metrics TikTok** cho video bất kỳ → views/likes nhập tay. Không crawl (vi phạm ToS, dễ hỏng).
-- **Thumbnail URL từ TikTok CDN hết hạn** sau vài giờ/ngày → phải tải về lúc lưu.
+- **Không có cách hợp lệ để tự lấy tiêu đề và ảnh video TikTok** → nhập tay, không đọc HTML trang TikTok.
 - **Không có đăng nhập** → app chỉ chạy ở `127.0.0.1`, không mở ra mạng LAN/Internet.
 - **Mất dữ liệu nếu xóa Docker volume** → có script `npm run db:backup` (`pg_dump` ra file trong `backups/`), chạy định kỳ.
 - **Key Claude** chỉ nằm ở server / `.env.local`, file này không commit.

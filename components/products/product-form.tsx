@@ -97,7 +97,7 @@ export function ProductForm({
           </>
         )}
         <div className={full ? undefined : wide}>
-          {field("category", "Danh mục", { list: "product-categories", autoComplete: "off" })}
+          {field("category", "Danh mục", { list: "categories", autoComplete: "off" })}
         </div>
 
         {full && (
