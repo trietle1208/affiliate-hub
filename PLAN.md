@@ -289,9 +289,10 @@ create table today_pins (
   task text not null,                         -- post, film, script, brief, attach_product, new_idea, score, analyze
   target_id uuid not null,
   pinned_on date not null default current_date,
-  done_at timestamptz,
-  unique (task, target_id)
+  done_at timestamptz
 );
+-- chỉ chặn trùng khi việc chưa xong, để ghim lại được việc đã xong nếu ý tưởng bị lùi giai đoạn
+create unique index today_pins_open on today_pins (task, target_id) where done_at is null;
 create table hidden_suggestions (
   task text not null,
   target_id uuid not null,
