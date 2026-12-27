@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PanelSection, SidePanel } from "@/components/side-panel";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
 import { toFormValues, type ProductRow } from "@/lib/products";
 import type { ProductStatus } from "@/lib/schemas";
@@ -15,6 +16,7 @@ import { InlineField } from "./inline-field";
 import { STATUS_META } from "./meta";
 import { NotesForm } from "./notes-form";
 import { PanelActions } from "./product-dialogs";
+import { ScoreForm } from "./score-form";
 import { StatusSelect } from "./status-select";
 
 const pct = (v: string | null) => (v === null ? "—" : `${formatDecimal(v)}%`);
@@ -26,6 +28,8 @@ type HistoryRow = {
   status: ProductStatus | null;
   recorded_at: Date;
 };
+
+type ScoreRow = { total: string; breakdown: { criteria_id: string; rating: number }[]; created_at: Date };
 
 function Info({ label, children, strong = false }: { label: string; children: ReactNode; strong?: boolean }) {
   return (
@@ -102,14 +106,18 @@ function History({ rows }: { rows: HistoryRow[] }) {
 export async function ProductPanel({ id, closeHref }: { id: string; closeHref: string }) {
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
   const valid = z.uuid().safeParse(id).success;
-  const [[p], history] = valid
+  const [[p], history, [score], criteria] = valid
     ? await Promise.all([
         sql<ProductRow[]>`select * from products where id = ${id}`,
         sql<HistoryRow[]>`
           select sale_price, commission_rate, sold_count, status, recorded_at
           from product_history where product_id = ${id} order by recorded_at, id`,
+        sql<ScoreRow[]>`
+          select total, breakdown, created_at from product_scores
+          where product_id = ${id} order by created_at desc limit 1`,
+        getCriteria(),
       ])
-    : [[], []];
+    : [[], [], [], []];
 
   if (!p) {
     return (
@@ -128,6 +136,7 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
   }
 
   const form = toFormValues(p);
+  const active = criteria.filter((c) => c.is_active);
   return (
     <SidePanel
       label={`Chi tiết ${p.name}`}
@@ -175,6 +184,31 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
         </>
       }
     >
+      <PanelSection title="Chấm điểm">
+        {active.length > 0 ? (
+          <ScoreForm
+            key={p.id}
+            id={p.id}
+            criteria={active}
+            saved={
+              score
+                ? {
+                    total: score.total,
+                    at: formatDateTime(score.created_at),
+                    ratings: Object.fromEntries(score.breakdown.map((b) => [b.criteria_id, b.rating])),
+                  }
+                : null
+            }
+          />
+        ) : (
+          <div className="grid justify-items-start gap-2 px-6 pb-4">
+            <p className="text-muted-foreground">Chưa có tiêu chí nào đang dùng.</p>
+            <Link href="/settings" className={buttonVariants({ variant: "outline" })}>
+              Mở Cài đặt
+            </Link>
+          </div>
+        )}
+      </PanelSection>
       <PanelSection title="Lịch sử giá">
         <History rows={history} />
       </PanelSection>

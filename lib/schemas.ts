@@ -66,3 +66,40 @@ export function parseInlineField(field: unknown, value: unknown) {
 
 /** Giá trị form (toàn chuỗi) — đầu vào của schema. */
 export type ProductFormValues = z.input<typeof ProductInput>;
+
+export const RatingsInput = z.record(z.string(), z.number().int().min(1).max(10));
+
+/** Một dòng ở Cài đặt, phần Chấm điểm. Thứ tự là vị trí trong danh sách gửi lên. */
+export const CriterionInput = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1, "Nhập tên tiêu chí"),
+  weight: z
+    .string()
+    .transform(parseDecimal)
+    .pipe(z.number("Phải là số").min(1, "Từ 1 đến 100").max(100, "Từ 1 đến 100")),
+  inverted: z.boolean(),
+  is_active: z.boolean(),
+});
+export type CriterionFormValues = z.input<typeof CriterionInput>;
+
+export const ASPECT_RATIOS = ["9:16", "1:1", "16:9"] as const;
+
+const seconds = (max: number, initial: number) =>
+  z.number("Phải là số").int("Phải là số nguyên").min(1, "Tối thiểu 1").max(max, `Tối đa ${max}`).default(initial);
+
+/** Cột `app_settings.ai`. Đọc từ DB cũng qua schema này để khóa thiếu nhận giá trị mặc định. */
+export const AiSettings = z.object({
+  pronouns: z.string().trim().default(""),
+  tone: z.string().trim().default(""),
+  avoid_words: z.string().trim().default(""),
+  duration_seconds: seconds(600, 30),
+  aspect_ratio: z.enum(ASPECT_RATIOS).default("9:16"),
+  max_scene_seconds: seconds(60, 8),
+});
+export type AiSettings = z.output<typeof AiSettings>;
+
+/** Dùng một trường của schema làm `validate` của React Hook Form. */
+export const fieldRule = (schema: z.ZodType) => (value: unknown) => {
+  const r = schema.safeParse(value);
+  return r.success || r.error.issues[0].message;
+};

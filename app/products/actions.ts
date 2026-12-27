@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
-import { parseInlineField, ProductInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
+import { parseInlineField, ProductInput, RatingsInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
+import { computeScore, type Ratings } from "@/lib/scoring";
 
 export type ActionResult =
   | { ok: true }
@@ -65,6 +67,34 @@ export async function saveProductNotes(id: string, notes: string): Promise<Actio
   if (!idOk.success || !notesOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
   const r = await sql`update products set notes = ${notesOk.data} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
+  revalidatePath("/products", "layout");
+  return { ok: true };
+}
+
+/** Mỗi lần chấm là một dòng product_scores mới; products.score giữ điểm mới nhất để lọc và sắp xếp. */
+export async function saveProductScore(id: string, ratings: Ratings): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  const ratingsOk = RatingsInput.safeParse(ratings);
+  if (!idOk.success || !ratingsOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
+
+  let score: ReturnType<typeof computeScore>;
+  const criteria = await getCriteria();
+  try {
+    score = computeScore(criteria, ratingsOk.data);
+  } catch {
+    return { ok: false, message: "Tiêu chí vừa được đổi ở Cài đặt. Tải lại trang rồi chấm lại" };
+  }
+  const { total, breakdown } = score;
+
+  const found = await sql.begin(async (tx) => {
+    const r = await tx`update products set score = ${total} where id = ${idOk.data}`;
+    if (r.count === 0) return false;
+    await tx`
+      insert into product_scores (product_id, total, breakdown)
+      values (${idOk.data}, ${total}, ${tx.json(breakdown)})`;
+    return true;
+  });
+  if (!found) return { ok: false, message: "Không tìm thấy sản phẩm" };
   revalidatePath("/products", "layout");
   return { ok: true };
 }

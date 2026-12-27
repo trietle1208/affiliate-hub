@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { formatDecimal } from "@/lib/utils";
 
 export function ScoreBadge({ score, withLabel = false }: { score: string | null; withLabel?: boolean }) {
   if (score === null) return <Badge>Chưa có</Badge>;
@@ -11,7 +12,7 @@ export function ScoreBadge({ score, withLabel = false }: { score: string | null;
         : (["neutral", "Thấp"] as const);
   return (
     <Badge variant={tone} className="tabular-nums" title={label}>
-      {n}
+      {formatDecimal(score)}
       {withLabel ? ` · ${label}` : <span className="sr-only"> điểm, {label}</span>}
     </Badge>
   );

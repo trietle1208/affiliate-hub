@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const WIDTHS = ["w-3/4", "w-1/2", "w-2/3", "w-3/5"];
 
-/** Khung chờ của bảng bên phải: đầu bảng, rồi ba phần thu gọn được. */
+/** Khung chờ của bảng bên phải: đầu bảng, rồi bốn phần thu gọn được. */
 export function ProductPanelSkeleton() {
   return (
     <div role="status" aria-label="Đang tải sản phẩm" className="w-[500px] shrink-0 border-l bg-card">
@@ -15,7 +15,7 @@ export function ProductPanelSkeleton() {
           ))}
         </div>
       </div>
-      {Array.from({ length: 3 }, (_, i) => (
+      {Array.from({ length: 4 }, (_, i) => (
         <div key={i} className="flex h-10 items-center border-b px-6">
           <Skeleton className="w-24" />
         </div>

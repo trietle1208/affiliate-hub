@@ -301,7 +301,7 @@ create table hidden_suggestions (
 );
 ```
 
-Seed `score_criteria` mặc định: Commission 20, Market Demand 20, Viral Potential 20, Competition 15 (`inverted`), Price Attractiveness 10, Product Rating 10, Content Potential 5.
+Seed `score_criteria` mặc định: Hoa hồng 20, Nhu cầu 20, Dễ làm video thu hút 20, Cạnh tranh 15 (`inverted`), Giá dễ chốt đơn 10, Đánh giá 10, Nhiều góc làm video 5.
 
 **Công thức điểm** (`lib/scoring.ts`, có unit test):
 `total = Σ (weight_i / Σweight) × r_i × 10`, với `r_i = inverted ? 11 − rating : rating` (rating 1–10). Lưu `total` vào `product_scores` và cập nhật `products.score`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInlineField, ProductInput } from "./schemas";
+import { AiSettings, CriterionInput, parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
@@ -77,5 +77,26 @@ describe("formatDate", () => {
     const d = new Date(2026, 0, 5, 8, 3);
     expect(formatDate(d)).toBe("05/01/2026");
     expect(formatDateTime(d)).toBe("05/01/2026, 08:03");
+  });
+});
+
+describe("AiSettings", () => {
+  it("chưa lưu lần nào thì dùng 30 giây, 9:16, tối đa 8 giây mỗi cảnh", () => {
+    expect(AiSettings.parse({})).toEqual({
+      pronouns: "",
+      tone: "",
+      avoid_words: "",
+      duration_seconds: 30,
+      aspect_ratio: "9:16",
+      max_scene_seconds: 8,
+    });
+  });
+});
+
+describe("CriterionInput", () => {
+  it("trọng số nhận dấu phẩy, từ 1 đến 100", () => {
+    const { weight } = CriterionInput.shape;
+    expect(weight.parse("12,5")).toBe(12.5);
+    for (const bad of ["", "abc", "0", "101"]) expect(weight.safeParse(bad).success).toBe(false);
   });
 });
