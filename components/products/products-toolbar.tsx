@@ -1,102 +1,110 @@
 "use client";
 
-import { useRef, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { SearchIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PRODUCT_STATUSES } from "@/lib/schemas";
-import { ALL, SORT_ITEMS, SORT_OPTIONS, STATUS_META } from "./meta";
-import { QuickAddButton } from "./product-dialogs";
+import { ALL, STATUS_ITEMS } from "./meta";
 
 export type Filters = { q: string; status: string; category: string; sort: string };
 
-export function ProductsToolbar({
-  filters,
-  categories,
+const hrefOf = (f: Filters) => {
+  const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
+  if (f.status !== ALL) p.set("status", f.status);
+  if (f.category !== ALL) p.set("category", f.category);
+  if (f.sort !== "updated") p.set("sort", f.sort);
+  const qs = p.toString();
+  return qs ? `/products?${qs}` : "/products";
+};
+
+function FilterSelect({
+  label,
+  className,
+  value,
+  items,
+  onChange,
 }: {
-  filters: Filters;
-  categories: string[];
+  label: string;
+  className: string;
+  value: string;
+  items: Record<string, string>;
+  onChange: (value: string) => void;
 }) {
+  return (
+    <Select value={value} items={items} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger aria-label={label} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {Object.entries(items).map(([v, text]) => (
+          <SelectItem key={v} value={v}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function ProductsToolbar({ filters, categories }: { filters: Filters; categories: string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const search = useRef<HTMLInputElement>(null);
+
+  // Lọc bị xóa từ nơi khác (nút ở khối trống) thì ô tìm cũng phải trống theo.
+  useEffect(() => {
+    if (!filters.q && search.current && document.activeElement !== search.current) search.current.value = "";
+  }, [filters.q]);
 
   // Trạng thái lọc nằm hoàn toàn trên URL; server đọc lại và lọc ở DB.
-  const update = (patch: Partial<Filters>) => {
-    const next = { ...filters, ...patch };
-    const p = new URLSearchParams();
-    if (next.q) p.set("q", next.q);
-    if (next.status !== ALL) p.set("status", next.status);
-    if (next.category !== ALL) p.set("category", next.category);
-    if (next.sort !== "updated") p.set("sort", next.sort);
-    const qs = p.toString();
-    startTransition(() => router.replace(qs ? `/products?${qs}` : "/products", { scroll: false }));
-  };
+  const update = (patch: Partial<Filters>) =>
+    startTransition(() => router.replace(hrefOf({ ...filters, ...patch }), { scroll: false }));
 
-  const categoryItems = { [ALL]: "Tất cả category", ...Object.fromEntries(categories.map((c) => [c, c])) };
+  const filtered = filters.q !== "" || filters.status !== ALL || filters.category !== ALL;
 
   return (
-    <div className={`mb-4 flex flex-col gap-3 ${pending ? "opacity-70" : ""}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-64">
-          <SearchIcon className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
-          <Input
-            className="pl-8"
-            placeholder="Tìm theo tên…"
-            aria-label="Tìm theo tên"
-            defaultValue={filters.q}
-            onChange={(e) => {
-              clearTimeout(timer.current);
-              const q = e.target.value.trim();
-              timer.current = setTimeout(() => update({ q }), 300);
-            }}
-          />
-        </div>
-        <Select
-          value={filters.category}
-          items={categoryItems}
-          onValueChange={(v) => v && update({ category: v })}
+    <div aria-busy={pending} className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-6">
+      <Input
+        ref={search}
+        className="w-[220px]"
+        placeholder="Tìm theo tên"
+        aria-label="Tìm theo tên"
+        defaultValue={filters.q}
+        onChange={(e) => {
+          clearTimeout(timer.current);
+          const q = e.target.value.trim();
+          timer.current = setTimeout(() => update({ q }), 300);
+        }}
+      />
+      <FilterSelect
+        label="Lọc theo trạng thái"
+        className="w-[140px]"
+        value={filters.status}
+        items={{ [ALL]: "Mọi trạng thái", ...STATUS_ITEMS }}
+        onChange={(status) => update({ status })}
+      />
+      <FilterSelect
+        label="Lọc theo danh mục"
+        className="w-[140px]"
+        value={filters.category}
+        items={{ [ALL]: "Mọi danh mục", ...Object.fromEntries(categories.map((c) => [c, c])) }}
+        onChange={(category) => update({ category })}
+      />
+      {filtered && (
+        <Button
+          variant="ghost"
+          onClick={() => {
+            clearTimeout(timer.current);
+            if (search.current) search.current.value = "";
+            update({ q: "", status: ALL, category: ALL });
+          }}
         >
-          <SelectTrigger aria-label="Lọc theo category" className="w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {Object.entries(categoryItems).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={filters.sort} items={SORT_ITEMS} onValueChange={(v) => v && update({ sort: v })}>
-          <SelectTrigger aria-label="Sắp xếp" className="w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false}>
-            {SORT_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="ml-auto">
-          <QuickAddButton />
-        </div>
-      </div>
-
-      <Tabs value={filters.status} onValueChange={(v) => update({ status: String(v) })}>
-        <TabsList>
-          <TabsTrigger value={ALL}>Tất cả</TabsTrigger>
-          {PRODUCT_STATUSES.map((s) => (
-            <TabsTrigger key={s} value={s}>
-              {STATUS_META[s].label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+          Xóa bộ lọc
+        </Button>
+      )}
     </div>
   );
 }

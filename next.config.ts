@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Góc trái dưới là nút đổi nền
+  devIndicators: { position: "bottom-right" },
   turbopack: {
     rules: {
       "*.css": {

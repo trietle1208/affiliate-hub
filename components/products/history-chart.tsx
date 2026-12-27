@@ -20,22 +20,33 @@ export function HistoryChart({ data }: { data: HistoryPoint[] }) {
     <div className="h-80 w-full" role="img" aria-label="Biểu đồ giá bán và % hoa hồng theo thời gian">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+          <CartesianGrid stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            stroke="var(--border)" />
           <YAxis
             yAxisId="price"
-            tick={{ fontSize: 12 }}
+            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            stroke="var(--border)"
             width={80}
             tickFormatter={(v: number) => formatVND(v)}
           />
           <YAxis
             yAxisId="rate"
             orientation="right"
-            tick={{ fontSize: 12 }}
+            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            stroke="var(--border)"
             width={48}
             tickFormatter={(v: number) => `${v}%`}
           />
           <Tooltip
+            contentStyle={{
+              background: "var(--popover)",
+              border: "1px solid var(--border)",
+              borderRadius: 8,
+              boxShadow: "0 8px 24px var(--shadow)",
+            }}
+            labelStyle={{ color: "var(--muted-foreground)" }}
+            itemStyle={{ color: "var(--popover-foreground)" }}
             formatter={(v, name) => (name === "Giá bán" ? formatVND(Number(v)) : `${v}%`)}
           />
           <Legend />
@@ -44,7 +55,7 @@ export function HistoryChart({ data }: { data: HistoryPoint[] }) {
             type="monotone"
             dataKey="price"
             name="Giá bán"
-            stroke="var(--color-primary)"
+            stroke="var(--chart-1)"
             strokeWidth={2}
             connectNulls
           />
@@ -53,8 +64,9 @@ export function HistoryChart({ data }: { data: HistoryPoint[] }) {
             type="monotone"
             dataKey="rate"
             name="% hoa hồng"
-            stroke="#059669"
+            stroke="var(--chart-2)"
             strokeWidth={2}
+            strokeDasharray="5 3"
             connectNulls
           />
         </LineChart>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ProductInput } from "./schemas";
-import { formatVND } from "./utils";
+import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
   const r = ProductInput.safeParse(input);
@@ -8,14 +8,14 @@ const errorOf = (input: object, field: string) => {
 };
 
 describe("ProductInput", () => {
-  it("Quick Add chỉ cần tên; ô trống thành null, status mặc định inbox", () => {
+  it("Quick Add chỉ cần tên; ô trống thành null, status mặc định new", () => {
     expect(ProductInput.parse({ name: "  Máy xay  ", sale_price: "179000", commission_rate: "8.5" })).toMatchObject({
       name: "Máy xay",
       sale_price: 179000,
       commission_rate: 8.5,
       product_url: null,
       category: null,
-      status: "inbox",
+      status: "new",
     });
   });
 
@@ -45,5 +45,13 @@ describe("formatVND", () => {
     expect(formatVND(179000)).toBe("179.000đ");
     expect(formatVND("15215.50")).toBe("15.216đ");
     expect(formatVND(null)).toBe("—");
+  });
+});
+
+describe("formatDate", () => {
+  it("ngày đủ 2 chữ số, năm 4 chữ số", () => {
+    const d = new Date(2026, 0, 5, 8, 3);
+    expect(formatDate(d)).toBe("05/01/2026");
+    expect(formatDateTime(d)).toBe("05/01/2026, 08:03");
   });
 });

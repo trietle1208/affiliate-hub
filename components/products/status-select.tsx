@@ -3,6 +3,7 @@
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 import { setProductStatus } from "@/app/products/actions";
+import { badgeVariants } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { PRODUCT_STATUSES, type ProductStatus } from "@/lib/schemas";
@@ -32,8 +33,11 @@ export function StatusSelect({ id, status }: { id: string; status: ProductStatus
     >
       <SelectTrigger
         size="sm"
-        aria-label="Trạng thái"
-        className={cn("h-7 rounded-full px-3 text-xs font-semibold shadow-none data-[size=sm]:rounded-full", STATUS_META[value].className)}
+        aria-label={`Đổi trạng thái, đang là ${STATUS_META[value].label}`}
+        className={cn(
+          badgeVariants({ variant: STATUS_META[value].tone }),
+          "gap-1 border-0 data-[size=sm]:h-5 hover:bg-[color-mix(in_oklch,currentColor_12%,var(--card))] [&_svg]:text-current",
+        )}
       >
         <SelectValue />
       </SelectTrigger>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { createProduct, deleteProduct, updateProduct } from "@/app/products/actions";
@@ -16,26 +16,59 @@ import {
 import type { ProductFormValues } from "@/lib/schemas";
 import { ProductForm } from "./product-form";
 
-export function QuickAddButton() {
+function AddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Thêm sản phẩm</DialogTitle>
+          <DialogDescription>Chỉ cần tên, các thông tin khác bổ sung sau.</DialogDescription>
+        </DialogHeader>
+        <ProductForm submitLabel="Thêm sản phẩm" action={createProduct} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AddProductButton({ variant = "default" }: { variant?: "default" | "outline" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        <PlusIcon /> Quick Add
+      <Button variant={variant} onClick={() => setOpen(true)}>
+        <PlusIcon /> Thêm sản phẩm
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Quick Add</DialogTitle>
-            <DialogDescription>Thêm nhanh sản phẩm, bổ sung chi tiết sau.</DialogDescription>
-          </DialogHeader>
-          <ProductForm
-            submitLabel="Thêm"
-            action={createProduct}
-            onClose={() => setOpen(false)}
-          />
-        </DialogContent>
-      </Dialog>
+      <AddDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/** Nút Thêm nhanh ở menu trái, mở được bằng phím N. */
+export function QuickAddButton() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "n" || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      // Không cướp phím khi đang gõ, hoặc khi một hộp thoại/menu khác đang mở.
+      if (el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=listbox], [role=combobox]")) return;
+      if (document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <>
+      <Button variant="outline" className="justify-between px-2.5" aria-keyshortcuts="n" onClick={() => setOpen(true)}>
+        <span className="flex items-center gap-2">
+          <PlusIcon /> Thêm nhanh
+        </span>
+        <kbd className="font-sans text-xs font-medium text-muted-foreground">N</kbd>
+      </Button>
+      <AddDialog open={open} onOpenChange={setOpen} />
     </>
   );
 }
@@ -53,14 +86,14 @@ function EditDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>Sửa sản phẩm</DialogTitle>
         </DialogHeader>
         <ProductForm
           full
           defaultValues={initial}
-          submitLabel="Lưu"
+          submitLabel="Lưu sản phẩm"
           action={(values) => updateProduct(id, values)}
           onClose={() => onOpenChange(false)}
         />
@@ -120,17 +153,17 @@ export function RowActions({
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Xóa sản phẩm?</DialogTitle>
+            <DialogTitle>Xóa sản phẩm này?</DialogTitle>
             <DialogDescription>
-              &ldquo;{name}&rdquo; cùng lịch sử giá, hoa hồng và điểm của nó sẽ bị xóa vĩnh viễn.
+              &ldquo;{name}&rdquo; cùng ghi chú, lịch sử giá, hoa hồng và điểm sẽ mất, không khôi phục được.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleting(false)}>
-              Hủy
+              Giữ lại
             </Button>
             <Button variant="destructive" disabled={pending} onClick={remove}>
-              {pending ? "Đang xóa…" : "Xóa"}
+              {pending ? "Đang xóa…" : "Xóa sản phẩm"}
             </Button>
           </DialogFooter>
         </DialogContent>

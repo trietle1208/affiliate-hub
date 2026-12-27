@@ -22,7 +22,7 @@ export function NotesForm({ id, initial }: { id: string; initial: string }) {
     });
 
   return (
-    <div className="grid gap-3">
+    <div className="grid max-w-[760px] gap-3">
       <label htmlFor="product-notes" className="sr-only">
         Ghi chú
       </label>
@@ -31,11 +31,11 @@ export function NotesForm({ id, initial }: { id: string; initial: string }) {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Ghi chú về sản phẩm: ưu/nhược điểm, ý tưởng video, lưu ý khi test…"
-        className={`${textareaClass} min-h-64`}
+        className={`${textareaClass} min-h-48`}
       />
       <div>
         <Button onClick={save} disabled={pending}>
-          {pending ? "Đang lưu…" : "Lưu"}
+          {pending ? "Đang lưu…" : "Lưu ghi chú"}
         </Button>
       </div>
     </div>

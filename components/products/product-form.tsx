@@ -21,9 +21,9 @@ import { STATUS_ITEMS, STATUS_META } from "./meta";
 type TextName = Exclude<keyof ProductFormValues, "status">;
 
 export const textareaClass =
-  "min-h-24 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
+  "min-h-20 w-full rounded-md border border-input bg-card px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-invalid:border-destructive";
 
-/** `full` = mọi trường của products (trừ score, image_path); mặc định là Quick Add. */
+/** `full` = mọi trường của products (trừ score, image_path); mặc định là form thêm nhanh. */
 export function ProductForm({
   defaultValues,
   full = false,
@@ -81,12 +81,12 @@ export function ProductForm({
   const cols = full ? "sm:grid-cols-3" : "sm:grid-cols-2";
   const wide = full ? "sm:col-span-3" : "sm:col-span-2";
   const section = (title: string) => (
-    <h3 className={`${wide} border-b pb-1.5 text-sm font-semibold not-first:mt-2`}>{title}</h3>
+    <h3 className={`${wide} border-b pb-1.5 text-base leading-5 font-semibold not-first:mt-2`}>{title}</h3>
   );
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-4">
-      <div className={`grid gap-x-4 gap-y-4 ${cols}`}>
+      <div className={`grid gap-4 ${cols}`}>
         {full && section("Thông tin chung")}
         <div className={wide}>{field("name", "Tên sản phẩm *", { autoFocus: true })}</div>
         <div className={wide}>{field("product_url", "Link sản phẩm", { placeholder: "https://…" })}</div>
@@ -97,19 +97,19 @@ export function ProductForm({
           </>
         )}
         <div className={full ? undefined : wide}>
-          {field("category", "Category", { list: "product-categories", autoComplete: "off" })}
+          {field("category", "Danh mục", { list: "product-categories", autoComplete: "off" })}
         </div>
 
         {full && (
           <>
             {field("shop_name", "Tên shop")}
-            {field("tiktok_product_id", "TikTok product ID")}
-            {section("Giá & hoa hồng")}
+            {field("tiktok_product_id", "Mã sản phẩm TikTok")}
+            {section("Giá và hoa hồng")}
             {field("sale_price", "Giá bán (đ)", num)}
             {field("original_price", "Giá gốc (đ)", num)}
             {field("commission_rate", "% hoa hồng", num)}
-            {section("Hiệu quả & trạng thái")}
-            {field("rating", "Rating (0–5)", num)}
+            {section("Đánh giá và trạng thái")}
+            {field("rating", "Đánh giá (0–5)", num)}
             {field("sold_count", "Đã bán", { ...num, step: 1 })}
             <Field data-invalid={!!errors.status}>
               <FieldLabel htmlFor={`${uid}-status`}>Trạng thái</FieldLabel>
@@ -117,7 +117,7 @@ export function ProductForm({
                 control={control}
                 name="status"
                 render={({ field: f }) => (
-                  <Select value={f.value ?? "inbox"} onValueChange={(v) => f.onChange(v)} items={STATUS_ITEMS}>
+                  <Select value={f.value ?? "new"} onValueChange={(v) => f.onChange(v)} items={STATUS_ITEMS}>
                     <SelectTrigger id={`${uid}-status`} className="w-full">
                       <SelectValue />
                     </SelectTrigger>

@@ -1,12 +1,6 @@
 import { z } from "zod";
 
-export const PRODUCT_STATUSES = [
-  "inbox",
-  "researching",
-  "testing",
-  "active",
-  "rejected",
-] as const;
+export const PRODUCT_STATUSES = ["new", "watching", "rejected"] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
 // Form gửi lên toàn chuỗi; ô trống → null. Schema này là nơi duy nhất quyết định giá trị nào hợp lệ.
@@ -43,7 +37,7 @@ export const ProductInput = z.object({
   commission_rate: optNum(0, 100),
   rating: optNum(0, 5),
   sold_count: optNum(0, Number.MAX_SAFE_INTEGER, true),
-  status: z.enum(PRODUCT_STATUSES, "Trạng thái không hợp lệ").default("inbox"),
+  status: z.enum(PRODUCT_STATUSES, "Trạng thái không hợp lệ").default("new"),
   notes: optText,
 });
 

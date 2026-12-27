@@ -1,35 +1,36 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { ArrowLeftIcon, ExternalLinkIcon, ImageIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon, VideoIcon } from "lucide-react";
 import { z } from "zod";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { HistoryChart } from "@/components/products/history-chart";
 import { STATUS_META } from "@/components/products/meta";
 import { NotesForm } from "@/components/products/notes-form";
 import { EditProductButton } from "@/components/products/product-dialogs";
 import { ScoreBadge } from "@/components/products/score-badge";
-import { Badge } from "@/components/ui/badge";
+import { StatusSelect } from "@/components/products/status-select";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sql } from "@/lib/db";
 import { toFormValues, type ProductRow } from "@/lib/products";
 import type { ProductStatus } from "@/lib/schemas";
-import { cn, formatVND } from "@/lib/utils";
+import { cn, formatDateTime, formatVND } from "@/lib/utils";
 
 const TABS = [
-  { value: "overview", label: "Overview" },
-  { value: "videos", label: "Videos" },
-  { value: "history", label: "History" },
-  { value: "notes", label: "Notes" },
+  { value: "overview", label: "Tổng quan" },
+  { value: "videos", label: "Video" },
+  { value: "history", label: "Lịch sử" },
+  { value: "notes", label: "Ghi chú" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-const pct = (v: string | null) => (v === null ? "—" : `${Number(v)}%`);
-const num = (v: string | null) => (v === null ? "—" : new Intl.NumberFormat("vi-VN").format(Number(v)));
-const dateTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const dec = (v: string | null) => (v === null ? null : Number(v).toLocaleString("vi-VN"));
+const pct = (v: string | null) => (v === null ? "—" : `${dec(v)}%`);
 
 type HistoryRow = {
   sale_price: string | null;
@@ -39,72 +40,27 @@ type HistoryRow = {
   recorded_at: Date;
 };
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function Info({ label, children, strong = false }: { label: string; children: ReactNode; strong?: boolean }) {
   return (
-    <div className="rounded-xl border bg-card px-4 py-3 shadow-sm">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 text-xl font-bold tabular-nums", tone)}>{value}</p>
-    </div>
-  );
-}
-
-function Info({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 break-words">{children}</dd>
+      <dd className={cn("break-words tabular-nums", strong && "text-lg font-semibold")}>{children}</dd>
     </div>
   );
 }
 
 function Overview({ p }: { p: ProductRow }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-      <Card>
-        <CardHeader>
-          <CardTitle>Thông tin sản phẩm</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-            <Info label="Link sản phẩm">
-              {p.product_url ? (
-                <a href={p.product_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                  {p.product_url}
-                </a>
-              ) : (
-                "—"
-              )}
-            </Info>
-            <Info label="TikTok product ID">{p.tiktok_product_id ?? "—"}</Info>
-            <Info label="Shop">{p.shop_name ?? "—"}</Info>
-            <Info label="Category">{p.category ?? "—"}</Info>
-            <Info label="Giá gốc">{formatVND(p.original_price)}</Info>
-            <Info label="Giá bán">{formatVND(p.sale_price)}</Info>
-            <Info label="% hoa hồng">{pct(p.commission_rate)}</Info>
-            <Info label="Hoa hồng ước tính">{formatVND(p.estimated_commission)}</Info>
-            <Info label="Rating">{p.rating === null ? "—" : `${Number(p.rating)} / 5`}</Info>
-            <Info label="Đã bán">{num(p.sold_count)}</Info>
-            <Info label="Tạo lúc">{dateTime.format(p.created_at)}</Info>
-            <Info label="Cập nhật lúc">{dateTime.format(p.updated_at)}</Info>
-          </dl>
-        </CardContent>
-      </Card>
-      <div className="grid content-start gap-4">
-        {p.image_path && (
-          <Card>
-            {/* eslint-disable-next-line @next/next/no-img-element -- ảnh local qua /api/files, không cần tối ưu */}
-            <img src={`/api/files/${encodeURIComponent(p.image_path)}`} alt={p.name} className="w-full object-cover" />
-          </Card>
-        )}
-        {/* Chỗ của khối "Chấm điểm" — phase 04 */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Chấm điểm</CardTitle>
-          </CardHeader>
-          <CardContent className="text-muted-foreground">Chưa có điểm. Tính năng chấm điểm sẽ có ở phase sau.</CardContent>
-        </Card>
-      </div>
-    </div>
+    <dl className="grid max-w-[900px] grid-cols-3 gap-x-6 gap-y-4 px-6 py-5">
+      <Info label="Shop">{p.shop_name ?? "—"}</Info>
+      <Info label="Danh mục">{p.category ?? "—"}</Info>
+      <Info label="Mã sản phẩm TikTok">{p.tiktok_product_id ?? "—"}</Info>
+      <Info label="Giá gốc">{formatVND(p.original_price)}</Info>
+      <Info label="Đánh giá">{p.rating === null ? "—" : `${dec(p.rating)} / 5`}</Info>
+      <Info label="Đã bán">{dec(p.sold_count) ?? "—"}</Info>
+      <Info label="Tạo lúc">{formatDateTime(p.created_at)}</Info>
+      <Info label="Cập nhật lúc">{formatDateTime(p.updated_at)}</Info>
+    </dl>
   );
 }
 
@@ -114,7 +70,7 @@ async function History({ id }: { id: string }) {
     from product_history where product_id = ${id} order by recorded_at, id`;
 
   const chart = rows.map((r) => ({
-    label: dateTime.format(r.recorded_at),
+    label: formatDateTime(r.recorded_at),
     price: r.sale_price === null ? null : Number(r.sale_price),
     rate: r.commission_rate === null ? null : Number(r.commission_rate),
   }));
@@ -128,51 +84,52 @@ async function History({ id }: { id: string }) {
     }))
     .reverse();
 
-  const cell = (row: (typeof table)[number], key: (typeof keys)[number], text: string) => (
-    <TableCell className={cn("tabular-nums", row.changed.has(key) && "bg-amber-50 font-semibold text-amber-900")}>
-      {text}
+  const cell = (row: (typeof table)[number], key: (typeof keys)[number], text: string, right = true) => (
+    <TableCell className={cn("tabular-nums", right && "text-right")}>
+      <span className={cn(row.changed.has(key) && "rounded-sm bg-tone-warning-bg px-1.5 py-0.5 font-semibold text-tone-warning-fg")}>
+        {text}
+      </span>
       {row.changed.has(key) && <span className="sr-only"> (đã đổi so với lần trước)</span>}
     </TableCell>
   );
 
   return (
-    <div className="grid gap-4">
-      <Card>
-        <CardContent>
-          <HistoryChart data={chart} />
-        </CardContent>
-      </Card>
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+    <>
+      <div className="px-6 py-5">
+        <HistoryChart data={chart} />
+      </div>
+      <div className="border-t">
         <Table>
           <TableHeader>
-            <TableRow>
+            <TableRow className="hover:bg-transparent">
               <TableHead>Thời điểm</TableHead>
-              <TableHead>Giá bán</TableHead>
-              <TableHead>% hoa hồng</TableHead>
-              <TableHead>Đã bán</TableHead>
+              <TableHead className="text-right">Giá bán</TableHead>
+              <TableHead className="text-right">Hoa hồng</TableHead>
+              <TableHead className="text-right">Đã bán</TableHead>
               <TableHead>Trạng thái</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {table.map((row) => (
               <TableRow key={row.i}>
-                <TableCell className="text-muted-foreground tabular-nums">{dateTime.format(row.r.recorded_at)}</TableCell>
+                <TableCell className="tabular-nums">{formatDateTime(row.r.recorded_at)}</TableCell>
                 {cell(row, "sale_price", formatVND(row.r.sale_price))}
                 {cell(row, "commission_rate", pct(row.r.commission_rate))}
-                {cell(row, "sold_count", num(row.r.sold_count))}
-                {cell(row, "status", row.r.status ? STATUS_META[row.r.status].label : "—")}
+                {cell(row, "sold_count", dec(row.r.sold_count) ?? "—")}
+                {cell(row, "status", row.r.status ? STATUS_META[row.r.status].label : "—", false)}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Ô màu vàng là giá trị đã đổi so với lần ghi trước. Chỉ giá bán, % hoa hồng, đã bán và trạng thái được ghi lịch sử.
+      <p className="px-6 py-3 text-muted-foreground">
+        Ô được tô nền là giá trị đã đổi so với lần ghi trước. Chỉ giá bán, hoa hồng, đã bán và trạng thái được ghi lịch sử.
       </p>
-    </div>
+    </>
   );
 }
 
+// Trang tạm: phase 05 chuyển toàn bộ nội dung này vào bảng bên phải của /products.
 async function ProductDetail({ params, searchParams }: Pick<PageProps<"/products/[id]">, "params" | "searchParams">) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
@@ -184,81 +141,85 @@ async function ProductDetail({ params, searchParams }: Pick<PageProps<"/products
 
   return (
     <>
-      <Link href="/products" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeftIcon className="size-4" aria-hidden /> Sản phẩm
-      </Link>
-      <header className="mb-6 border-b pb-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight">{p.name}</h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              {p.shop_name && <span>{p.shop_name}</span>}
-              {p.category && <Badge variant="secondary">{p.category}</Badge>}
-              <Badge variant="outline" className={STATUS_META[p.status].className}>
-                {STATUS_META[p.status].label}
-              </Badge>
-              {p.score !== null && (
-                <span className="inline-flex items-center gap-1.5">
-                  Điểm <ScoreBadge score={p.score} />
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex gap-2">
-            {p.product_url && (
-              <a
-                href={p.product_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <ExternalLinkIcon /> Mở link
-              </a>
-            )}
-            <EditProductButton id={p.id} initial={toFormValues(p)} />
-          </div>
-        </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <Stat label="Giá bán" value={formatVND(p.sale_price)} />
-          <Stat label="% hoa hồng" value={pct(p.commission_rate)} />
-          <Stat label="Hoa hồng ước tính" value={formatVND(p.estimated_commission)} tone="text-emerald-700" />
-        </div>
-      </header>
+      <PageHeader title={p.name}>
+        <Link href="/products" className={buttonVariants({ variant: "ghost" })}>
+          <ArrowLeftIcon aria-hidden /> Sản phẩm
+        </Link>
+        {p.product_url && (
+          <a
+            href={p.product_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <ExternalLinkIcon aria-hidden /> Mở link
+          </a>
+        )}
+        <EditProductButton id={p.id} initial={toFormValues(p)} />
+      </PageHeader>
+      <div className="flex-1 bg-card">
+        <dl className="flex gap-12 border-b px-6 py-4">
+          <Info label="Giá" strong>{formatVND(p.sale_price)}</Info>
+          <Info label="Hoa hồng" strong>{pct(p.commission_rate)}</Info>
+          <Info label="Ước tính" strong>{formatVND(p.estimated_commission)}</Info>
+          <Info label="Điểm">
+            <ScoreBadge score={p.score} withLabel />
+          </Info>
+          <Info label="Trạng thái">
+            <StatusSelect id={p.id} status={p.status} />
+          </Info>
+        </dl>
 
-      <Tabs value={tab}>
-        <TabsList variant="line" className="mb-4">
-          {TABS.map((t) => (
-            <TabsTrigger
-              key={t.value}
-              value={t.value}
-              className="px-3"
-              nativeButton={false}
-              render={<Link href={`/products/${p.id}?tab=${t.value}`} replace />}
-            >
-              {t.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={tab}>
-          {tab === "overview" && <Overview p={p} />}
-          {tab === "videos" && (
-            <div className="grid place-items-center rounded-xl border border-dashed bg-card py-16 text-muted-foreground">
-              <ImageIcon className="mb-2 size-6" aria-hidden />
-              Chưa có video liên kết
-            </div>
-          )}
-          {tab === "history" && <History id={p.id} />}
-          {tab === "notes" && <NotesForm id={p.id} initial={p.notes ?? ""} />}
-        </TabsContent>
-      </Tabs>
+        <Tabs value={tab}>
+          <TabsList className="border-b px-6">
+            {TABS.map((t) => (
+              <TabsTrigger
+                key={t.value}
+                value={t.value}
+                nativeButton={false}
+                render={<Link href={`/products/${p.id}?tab=${t.value}`} replace />}
+              >
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value={tab}>
+            {tab === "overview" && <Overview p={p} />}
+            {tab === "videos" && (
+              <EmptyState icon={VideoIcon} title="Chưa có video liên quan" description="Phần liên kết video chưa làm xong." />
+            )}
+            {tab === "history" && <History id={p.id} />}
+            {tab === "notes" && (
+              <div className="px-6 py-5">
+                <NotesForm id={p.id} initial={p.notes ?? ""} />
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
     </>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div role="status" aria-label="Đang tải sản phẩm">
+      <div className="flex h-[52px] items-center border-b bg-card px-6">
+        <Skeleton className="h-4 w-64" />
+      </div>
+      <div className="flex gap-12 border-b bg-card px-6 py-6">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Skeleton key={i} className="h-5 w-24" />
+        ))}
+      </div>
+    </div>
   );
 }
 
 export default function ProductDetailPage(props: PageProps<"/products/[id]">) {
   return (
     // Suspense: params + query DB là dữ liệu runtime (cacheComponents)
-    <Suspense fallback={<p className="text-sm text-muted-foreground">Đang tải…</p>}>
+    <Suspense fallback={<DetailSkeleton />}>
       <ProductDetail params={props.params} searchParams={props.searchParams} />
     </Suspense>
   );
