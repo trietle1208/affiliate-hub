@@ -2,7 +2,7 @@
 
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
-import { setProductStatus } from "@/app/products/actions";
+import { updateProductField } from "@/app/products/actions";
 import { badgeVariants } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export function StatusSelect({ id, status }: { id: string; status: ProductStatus
     startTransition(async () => {
       setValue(next);
       try {
-        const r = await setProductStatus(id, next);
+        const r = await updateProductField(id, "status", next);
         if (r.ok) toast.success(`Đã chuyển sang ${STATUS_META[next].label}`);
         else toast.error(r.message);
       } catch {

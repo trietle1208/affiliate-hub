@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sql } from "@/lib/db";
-import { PRODUCT_STATUSES, ProductInput, type ProductFormValues } from "@/lib/schemas";
+import { parseInlineField, ProductInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
 
 export type ActionResult =
   | { ok: true }
@@ -47,11 +47,13 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function setProductStatus(id: string, status: string): Promise<ActionResult> {
+/** Sửa tại chỗ: mỗi lần đúng một trong 4 trường giá, % hoa hồng, danh mục, trạng thái. */
+export async function updateProductField(id: string, field: InlineField, value: string): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
-  const statusOk = z.enum(PRODUCT_STATUSES).safeParse(status);
-  if (!idOk.success || !statusOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
-  const r = await sql`update products set status = ${statusOk.data} where id = ${idOk.data}`;
+  if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
+  const p = parseInlineField(field, value);
+  if (!p.ok) return p;
+  const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
   revalidatePath("/products", "layout");
   return { ok: true };

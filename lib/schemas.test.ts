@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProductInput } from "./schemas";
+import { parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
@@ -37,6 +37,30 @@ describe("ProductInput", () => {
 
   it("từ chối status lạ", () => {
     expect(errorOf({ name: "a", status: "done" }, "status")).toBeDefined();
+  });
+});
+
+describe("số gõ kiểu Việt Nam", () => {
+  it("giá 189.000 là 189 nghìn, % dùng được dấu phẩy", () => {
+    const p = ProductInput.parse({ name: "a", sale_price: "189.000", original_price: "1.250.000", commission_rate: "8,5" });
+    expect(p).toMatchObject({ sale_price: 189000, original_price: 1250000, commission_rate: 8.5 });
+  });
+});
+
+describe("parseInlineField", () => {
+  it("chỉ trả về đúng trường được sửa", () => {
+    expect(parseInlineField("sale_price", "150000")).toEqual({ ok: true, data: { sale_price: 150000 } });
+    expect(parseInlineField("category", "  ")).toEqual({ ok: true, data: { category: null } });
+    expect(parseInlineField("status", "watching")).toEqual({ ok: true, data: { status: "watching" } });
+  });
+
+  it("từ chối trường ngoài 4 trường, giá trị thiếu và giá trị sai", () => {
+    expect(parseInlineField("name", "x").ok).toBe(false);
+    expect(parseInlineField("notes", "x").ok).toBe(false);
+    expect(parseInlineField("status", undefined).ok).toBe(false);
+    expect(parseInlineField("status", "").ok).toBe(false);
+    expect(parseInlineField("sale_price", "abc")).toEqual({ ok: false, message: "Phải là số" });
+    expect(parseInlineField("commission_rate", "150")).toEqual({ ok: false, message: "Tối đa 100" });
   });
 });
 

@@ -6,6 +6,11 @@ export function formatVND(value: number | string | null) {
   return new Intl.NumberFormat("vi-VN").format(Math.round(Number(value))) + "đ"
 }
 
+/** "12.500" → "12,5"; số nguyên có dấu chấm hàng nghìn. */
+export function formatDecimal(value: string | null) {
+  return value === null ? "—" : Number(value).toLocaleString("vi-VN");
+}
+
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" });
 

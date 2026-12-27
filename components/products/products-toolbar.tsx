@@ -5,19 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ALL, STATUS_ITEMS } from "./meta";
-
-export type Filters = { q: string; status: string; category: string; sort: string };
-
-const hrefOf = (f: Filters) => {
-  const p = new URLSearchParams();
-  if (f.q) p.set("q", f.q);
-  if (f.status !== ALL) p.set("status", f.status);
-  if (f.category !== ALL) p.set("category", f.category);
-  if (f.sort !== "updated") p.set("sort", f.sort);
-  const qs = p.toString();
-  return qs ? `/products?${qs}` : "/products";
-};
+import { ALL, productsHref, STATUS_ITEMS, type ProductsView } from "./meta";
 
 function FilterSelect({
   label,
@@ -48,7 +36,7 @@ function FilterSelect({
   );
 }
 
-export function ProductsToolbar({ filters, categories }: { filters: Filters; categories: string[] }) {
+export function ProductsToolbar({ filters, categories }: { filters: ProductsView; categories: string[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -59,9 +47,15 @@ export function ProductsToolbar({ filters, categories }: { filters: Filters; cat
     if (!filters.q && search.current && document.activeElement !== search.current) search.current.value = "";
   }, [filters.q]);
 
+  // Ô tìm chờ 300ms mới lọc; trong lúc đó sản phẩm đang mở có thể đã đổi, nên luôn đọc giá trị mới nhất.
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = filters;
+  }, [filters]);
+
   // Trạng thái lọc nằm hoàn toàn trên URL; server đọc lại và lọc ở DB.
-  const update = (patch: Partial<Filters>) =>
-    startTransition(() => router.replace(hrefOf({ ...filters, ...patch }), { scroll: false }));
+  const update = (patch: Partial<ProductsView>) =>
+    startTransition(() => router.replace(productsHref({ ...latest.current, ...patch }), { scroll: false }));
 
   const filtered = filters.q !== "" || filters.status !== ALL || filters.category !== ALL;
 

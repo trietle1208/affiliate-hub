@@ -17,7 +17,7 @@ export type HistoryPoint = { label: string; price: number | null; rate: number |
 // Trục X là thứ tự các lần ghi (không theo thời gian thực) để các thay đổi sát nhau vẫn tách rõ.
 export function HistoryChart({ data }: { data: HistoryPoint[] }) {
   return (
-    <div className="h-80 w-full" role="img" aria-label="Biểu đồ giá bán và % hoa hồng theo thời gian">
+    <div className="h-56 w-full" role="img" aria-label="Biểu đồ giá bán và % hoa hồng theo thời gian">
       <ResponsiveContainer>
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
           <CartesianGrid stroke="var(--border)" vertical={false} />
