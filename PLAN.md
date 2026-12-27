@@ -24,7 +24,7 @@ Thiết kế trong chat hợp lý nhưng rộng cho một người dùng. Em gi�
 | `product_scores` (từng tiêu chí) + `product_score_snapshots` | Một bảng `product_scores`: mỗi lần chấm là 1 dòng, chi tiết lưu JSONB | Snapshot sẵn trong mỗi dòng → đổi trọng số không làm sai điểm cũ |
 | App tự ghi `product_history` | Trigger Postgres tự ghi khi giá/hoa hồng/trạng thái đổi | Không quên ghi, không phải viết code ở app |
 | Bảng `categories` có `parent_id` | Cột `category text` | Danh mục cá nhân thường chỉ vài chục cái; dropdown lấy `distinct` |
-| Table + Kanban + Gallery | Table (Products), Grid (Videos) | Kanban/Gallery để sau |
+| Table + Kanban + Gallery | Bảng cho mọi danh sách, Kanban chỉ ở Ý tưởng | Theo DESIGN_SPEC |
 | Inngest background jobs | Không dùng | Một lần phân tích AI chỉ vài chục giây, gọi thẳng từ route handler |
 | Phân tích từ URL / file video | MVP: dán transcript + caption | TikTok không có API lấy nội dung video bất kỳ; tải video về vi phạm điều khoản. Upload file + speech-to-text để Phase 2 |
 
@@ -62,7 +62,7 @@ affiliate-hub/
 │   └── seed.sql                # tiêu chí chấm điểm mặc định
 ├── scripts/migrate.ts          # chạy các file .sql chưa chạy
 ├── app/
-│   ├── page.tsx                # Dashboard
+│   ├── page.tsx                # Hôm nay
 │   ├── products/  page.tsx · [id]/page.tsx · actions.ts
 │   ├── videos/    page.tsx · [id]/page.tsx · actions.ts
 │   ├── hooks/     page.tsx · actions.ts
@@ -105,8 +105,8 @@ create table products (
     generated always as (sale_price * commission_rate / 100) stored,
   rating numeric(3,2),
   sold_count bigint,
-  status text not null default 'inbox'
-    check (status in ('inbox','researching','testing','active','rejected')),
+  status text not null default 'new'           -- migration 002; trước đó là 5 trạng thái
+    check (status in ('new','watching','rejected')),
   score numeric(5,2),                       -- điểm mới nhất (0–100), để sort/filter
   notes text,
   created_at timestamptz not null default now(),
@@ -241,6 +241,65 @@ create index on video_analyses(video_id, created_at desc);
 create index on hooks(hook_type);
 ```
 
+### Thay đổi cho Ý tưởng và Kịch bản (làm ở phase 06, 11, 13, 14)
+
+Mỗi phase thêm một file migration riêng. SQL dưới đây là hướng thiết kế, tên cột giữ nguyên khi code.
+
+```sql
+-- Phase 06: một dòng duy nhất
+create table app_settings (
+  id boolean primary key default true check (id),
+  ai jsonb not null default '{}'              -- xưng hô, giọng văn, từ cần tránh, giây, tỉ lệ, giây tối đa mỗi cảnh
+);
+
+-- Phase 11
+alter table content_ideas
+  alter column brief drop not null,
+  add column stage text not null default 'idea'
+    check (stage in ('idea','brief','script','filmed','posted')),
+  add column stage_changed_at timestamptz not null default now(),
+  add column dropped_at timestamptz,          -- Bỏ là đánh dấu riêng, giữ nguyên stage
+  add column notes text,
+  add column posted_url text,
+  add column updated_at timestamptz not null default now();
+-- chuyển dữ liệu từ status sang stage/dropped_at, rồi bỏ cột status
+
+create table idea_videos (                    -- thay cho source_video_id
+  idea_id uuid not null references content_ideas(id) on delete cascade,
+  video_id uuid not null references videos(id) on delete cascade,
+  sort_order int not null default 0,
+  primary key (idea_id, video_id)
+);
+
+-- Phase 13: mỗi lần lưu mốc = 1 phiên bản; bản nháp đang sửa là phiên bản mới nhất
+create table idea_scripts (
+  id uuid primary key default gen_random_uuid(),
+  idea_id uuid not null references content_ideas(id) on delete cascade,
+  hook jsonb not null,                        -- {type, text, reason}
+  scenes jsonb not null,                      -- [{role, seconds, line, visual, on_screen, prompt, prompt_stale}]
+  issues jsonb not null default '[]',         -- [{scene, message, suggestion, resolved}]
+  origin text not null,                       -- ai_write, ai_rewrite, manual, restore
+  locked_at timestamptz,                      -- lúc bấm Chốt kịch bản
+  created_at timestamptz not null default now()
+);
+
+-- Phase 14
+create table today_pins (
+  id uuid primary key default gen_random_uuid(),
+  task text not null,                         -- post, film, script, brief, attach_product, new_idea, score, analyze
+  target_id uuid not null,
+  pinned_on date not null default current_date,
+  done_at timestamptz,
+  unique (task, target_id)
+);
+create table hidden_suggestions (
+  task text not null,
+  target_id uuid not null,
+  hidden_at timestamptz not null default now(),
+  primary key (task, target_id)
+);
+```
+
 Seed `score_criteria` mặc định: Commission 20, Market Demand 20, Viral Potential 20, Competition 15 (`inverted`), Price Attractiveness 10, Product Rating 10, Content Potential 5.
 
 **Công thức điểm** (`lib/scoring.ts`, có unit test):
@@ -250,24 +309,23 @@ Seed `score_criteria` mặc định: Commission 20, Market Demand 20, Viral Pote
 
 ---
 
-## 4. Màn hình MVP
+## 4. Màn hình
+
+Chi tiết từng màn ở [docs/DESIGN_SPEC.md](docs/DESIGN_SPEC.md), quy chuẩn giao diện ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
 
 | Route | Nội dung |
 |---|---|
-| `/` Dashboard | 4 số tổng (products, videos, high-potential ≥ 75, analyses), pipeline theo status, 5 product + 5 video mới nhất |
-| `/products` | Table: search tên, filter status/category, sort score/commission/price. Nút **Quick Add** (dialog: tên, link, giá, % hoa hồng) |
-| `/products/[id]` | Tabs **Overview** (thông tin + form chấm điểm + breakdown) · **Videos** (video đã link + nút link thêm) · **History** (chart giá/hoa hồng + bảng điểm qua các lần) · **Notes** |
-| `/videos` | Grid card: thumbnail, creator, views, ER, content type, badge "Analyzed". Filter category/content type/hook type/analyzed. **Quick Save**: dán URL → oEmbed tự điền |
-| `/videos/[id]` | Thông tin + form nhập metrics (tạo snapshot, hiện "cập nhật lúc…") + **Analyzer**: dán transcript → Analyze → xem/sửa kết quả → Save · Save Hook · Link Product · Create Content Idea |
-| `/hooks` | Table: hook, type, category, video nguồn. Filter, group theo type, favorite, copy |
-| `/ideas` | Danh sách Content Idea + nút "Tạo brief" từ 1 product + các analysis của video đã link |
-| `/settings` | Quản lý tiêu chí chấm điểm (tên, trọng số, inverted, active). Báo lỗi nếu tổng trọng số ≠ 100 |
-
-Style: SaaS dashboard nền sáng, sidebar cố định, ưu tiên tốc độ thao tác (theo chat).
+| `/` | Hôm nay: việc đã ghim, đề xuất, quy trình |
+| `/ideas` | Ý tưởng: Bảng và Kanban |
+| `/ideas/[id]` | Trang làm việc: chất liệu, Brief, Kịch bản |
+| `/products` | Bảng sản phẩm, chi tiết ở bảng bên phải (`?id=`) |
+| `/videos` | Bảng video, chi tiết ở bảng bên phải (`?id=`) |
+| `/hooks` | Thư viện Hook |
+| `/settings` | Chấm điểm, Thiết lập AI, Giao diện |
 
 ---
 
-## 5. AI với Claude (2 chức năng trong MVP)
+## 5. AI với Claude (3 nhóm chức năng)
 
 **Cấu hình chung** (`lib/ai.ts`):
 - SDK `@anthropic-ai/sdk`, model `claude-opus-5-5`, ghi `effort` rõ ràng (bắt đầu `medium`; model này mặc định `medium`).
@@ -275,16 +333,20 @@ Style: SaaS dashboard nền sáng, sidebar cố định, ưu tiên tốc độ t
 - Bật refusal fallback phía server (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`) và luôn kiểm tra `stop_reason` trước khi đọc kết quả; nếu `refusal` thì báo lỗi trên UI, không lưu.
 - Key chỉ ở server: `ant auth login` trên máy (SDK tự nhận), hoặc `ANTHROPIC_API_KEY` trong `.env.local`. Không bao giờ để key trong code phía trình duyệt.
 
-**1. Video Analyzer**: `POST /api/analyze`
+**1. Phân tích video** (phase 10): `POST /api/analyze`
 - Input: transcript, caption, duration, metrics mới nhất.
 - Output (Zod): `hook_text`, `hook_type` (enum), `segments[{start_s,end_s,label,summary}]`, `problem`, `solution`, `proof`, `cta`, `selling_angle`, `emotional_trigger`, `editing_style`, `key_takeaway`.
 - Lưu `video_analyses` (các trường cần filter thành cột, còn lại vào `result`). Prompt nói rõ: timestamp chỉ ước lượng từ transcript, không khẳng định video sẽ viral.
 
-**2. Content Brief**: `POST /api/brief`
+**2. Viết Brief** (phase 12): `POST /api/brief`
 - Input: thông tin product + điểm + các analysis của video đã link.
 - Output: target audience, selling angle, hook direction, structure, CTA → lưu `content_ideas`.
 
-Chi phí ước tính: khoảng vài cent USD cho mỗi lần phân tích (transcript video 30–60 giây). Sẽ đo thật ở Sprint 4.
+**3. Kịch bản** (phase 13)
+- 3 Hook khác loại, viết kịch bản theo cảnh, viết lại một cảnh, prompt tạo video, soát lỗi. Không chấm điểm, không dự đoán viral.
+- App chỉ xuất kịch bản và prompt để copy, không gọi API tạo video.
+
+Chi phí ước tính: khoảng vài cent USD cho mỗi lần phân tích (transcript video 30–60 giây). Sẽ đo thật ở phase 10.
 
 Chưa làm: AI Product Insight, AI Product-Video Matching (MVP link thủ công).
 
@@ -292,14 +354,15 @@ Chưa làm: AI Product Insight, AI Product-Video Matching (MVP link thủ công)
 
 ## 6. Lộ trình
 
-Chi tiết từng bước để giao cho AI code: [phases/README.md](phases/README.md) (11 phase, mỗi sprint dưới đây gồm 2–3 phase).
+15 phase, chi tiết ở [phases/README.md](phases/README.md). Mỗi lần chỉ làm một phase.
 
-| Sprint | Việc | Xong khi |
-|---|---|---|
-| **1. Nền móng** | `docker-compose.yml` (Postgres), migration + seed, khởi tạo Next.js + Tailwind + shadcn, layout sidebar, kết nối DB | `npm run dev` → mở `localhost:3000` thấy sidebar; `npm run db:migrate` tạo đủ bảng |
-| **2. Products** | CRUD + Quick Add, table filter/sort, history (trigger) + chart, scoring + settings tiêu chí | Tạo SP, đổi giá → có history; chấm điểm, đổi trọng số → điểm cũ không đổi |
-| **3. Videos & Hooks** | Quick Save qua oEmbed + tải thumbnail, metrics snapshot + ER, link product ↔ video, Hooks CRUD | Dán link TikTok → có card video với thumbnail; nhập metrics 2 lần → thấy 2 snapshot |
-| **4. AI + Dashboard** | Analyzer, Save Hook từ analysis, Content Brief, Dashboard số thật | Đạt 12 tiêu chí DoD trong chat (bỏ tiêu chí "đăng nhập" vì chạy local) |
+| Nhóm | Phase |
+|---|---|
+| Nền móng và Sản phẩm (xong) | 00–03 |
+| Giao diện mới, Sản phẩm, Chấm điểm | 04–06 |
+| Video, Hook, AI phân tích | 07–10 |
+| Ý tưởng, Brief, Kịch bản | 11–13 |
+| Hôm nay, `Ctrl K`, backup, nghiệm thu | 14 |
 
 Test tối thiểu (Vitest): `scoring.ts` (có tiêu chí inverted, tổng trọng số ≠ 100), `metrics.ts` (views = 0), validate output AI bằng Zod.
 
@@ -307,7 +370,7 @@ Test tối thiểu (Vitest): `scoring.ts` (có tiêu chí inverted, tổng trọ
 
 ## 7. Để sau (Phase 2–3)
 
-Lên hosted (Vercel + Supabase/Neon, thêm đăng nhập) · Kanban/Gallery view · bulk update status · export CSV · global search (Postgres full-text) · auto-save · upload video + speech-to-text · AI Product Insight / Matching · so sánh nhiều sản phẩm/video · đa nền tảng (Shopee, Amazon: thêm cột `platform`).
+Lên hosted (Vercel + Supabase/Neon, thêm đăng nhập) · bulk update status · export CSV · upload video + speech-to-text · AI Product Insight / Matching · so sánh nhiều sản phẩm/video · đa nền tảng (Shopee, Amazon: thêm cột `platform`).
 
 ---
 

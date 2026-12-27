@@ -1,6 +1,6 @@
-# Phase 08 — AI Video Analyzer (Claude)
+# Phase 10 — AI phân tích video (Claude)
 
-Tham chiếu: PLAN.md mục 5.
+PLAN.md mục 5. DESIGN_SPEC mục 5.5, trạng thái AI ở mục 6.5. Giao diện: [docs/DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md).
 Nếu làm bằng Claude Code: nạp skill `claude-api` trước khi viết code gọi API (để dùng đúng tên hàm SDK hiện tại).
 
 ## Chuẩn bị (người dùng làm)
@@ -18,12 +18,12 @@ Nếu làm bằng Claude Code: nạp skill `claude-api` trước khi viết code
   - Bắt lỗi theo loại của SDK (hết hạn mức 429, lỗi xác thực 401, lỗi mạng) → thông báo tiếng Việt dễ hiểu.
   - System prompt cố định: vai trò phân tích video affiliate TikTok; timestamp chỉ là ước lượng từ transcript; không khẳng định video sẽ viral hay ra đơn; trả lời tiếng Việt.
 - `app/api/analyze/route.ts` (POST): nhận `video_id`, `transcript` (bắt buộc, tối đa ~20.000 ký tự), lấy thêm caption, duration, metrics mới nhất từ DB → gọi `lib/ai.ts` → trả kết quả **chưa lưu**.
-- Khối **Analyzer** ở `/videos/[id]`:
-  - Ô dán transcript → nút "Phân tích" (có trạng thái đang chạy).
+- Phần **Phân tích** trong bảng bên phải của video:
+  - Ô dán transcript → nút "Phân tích" (đang chạy thì nội dung cũ vẫn đọc được, có nút Hủy; lỗi thì có Thử lại, không mất chữ đã dán).
   - Hiện kết quả: Hook (loại + câu), timeline các phân đoạn, selling angle, CTA, key takeaway… Mọi trường **sửa được** trước khi lưu.
   - Nút: **Lưu phân tích** (insert `video_analyses`, `ai_model` = model thực tế trong response), **Phân tích lại**, **Lưu Hook** (tạo Hook từ `hook_text` + `hook_type`, gắn `video_id`, `analysis_id`).
   - Hiện lần phân tích gần nhất đã lưu; xem lại các lần trước.
-- Card ở `/videos`: badge "Đã phân tích"; lọc thêm theo "đã/chưa phân tích" và theo hook type.
+- Danh sách video: cột Phân tích và Loại Hook; lọc thêm theo "đã/chưa phân tích" và theo hook type.
 - Test: `VideoAnalysisSchema` chặn được output sai (thiếu trường, `hook_type` lạ).
 
 ## Xong khi
