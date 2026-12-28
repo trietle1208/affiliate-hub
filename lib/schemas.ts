@@ -44,7 +44,7 @@ export const ProductInput = z.object({
   sale_price: optPrice,
   commission_rate: optNum(0, 100),
   rating: optNum(0, 5),
-  sold_count: optNum(0, Number.MAX_SAFE_INTEGER, { int: true }),
+  sold_count: optNum(0, Number.MAX_SAFE_INTEGER, { int: true, parse: parseGrouped }),
   status: z.enum(PRODUCT_STATUSES, "Trạng thái không hợp lệ").default("new"),
   notes: optText,
 });

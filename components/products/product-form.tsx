@@ -64,7 +64,8 @@ export function ProductForm({
       <FieldError>{errors[name]?.message}</FieldError>
     </Field>
   );
-  const num = { type: "number", step: "any", inputMode: "decimal" } as const;
+  // Không dùng type="number": gõ "1.250.000" thì trình duyệt trả về chuỗi rỗng và giá trị bị mất.
+  const num = { inputMode: "decimal", autoComplete: "off" } as const;
   const cols = full ? "sm:grid-cols-3" : "sm:grid-cols-2";
   const wide = full ? "sm:col-span-3" : "sm:col-span-2";
   const section = (title: string) => (
@@ -97,7 +98,7 @@ export function ProductForm({
             {field("commission_rate", "% hoa hồng", num)}
             {section("Đánh giá và trạng thái")}
             {field("rating", "Đánh giá (0–5)", num)}
-            {field("sold_count", "Đã bán", { ...num, step: 1 })}
+            {field("sold_count", "Đã bán", num)}
             <Field data-invalid={!!errors.status}>
               <FieldLabel htmlFor={`${uid}-status`}>Trạng thái</FieldLabel>
               <Controller

@@ -45,6 +45,12 @@ describe("số gõ kiểu Việt Nam", () => {
     const p = ProductInput.parse({ name: "a", sale_price: "189.000", original_price: "1.250.000", commission_rate: "8,5" });
     expect(p).toMatchObject({ sale_price: 189000, original_price: 1250000, commission_rate: 8.5 });
   });
+
+  it("đã bán 412.000 là 412 nghìn, số lẻ vẫn bị từ chối", () => {
+    expect(ProductInput.parse({ name: "a", sold_count: "412.000" }).sold_count).toBe(412000);
+    expect(ProductInput.parse({ name: "a", sold_count: "1,250,000" }).sold_count).toBe(1250000);
+    expect(errorOf({ name: "a", sold_count: "1,5" }, "sold_count")).toBe("Phải là số nguyên");
+  });
 });
 
 describe("parseInlineField", () => {
