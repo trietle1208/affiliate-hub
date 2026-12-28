@@ -11,3 +11,6 @@ function connect() {
 
 export const sql = globalForDb.sql ?? connect();
 if (process.env.NODE_ENV !== "production") globalForDb.sql = sql;
+
+/** Bản ghi được trỏ tới đã bị xóa (ở tab khác) trong lúc đang mở. */
+export const isMissingReference = (e: unknown) => e instanceof postgres.PostgresError && e.code === "23503";

@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { Trash2Icon } from "lucide-react";
+import { PencilIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { deleteVideo, updateVideo } from "@/app/videos/actions";
-import { DeleteDialog } from "@/components/delete-dialog";
+import { videoNotes } from "@/components/products/notes";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,98 +15,135 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { VideoFormValues } from "@/lib/schemas";
-import { toVideoForm, type VideoRow } from "@/lib/videos";
-import { pasteImage, VideoFields } from "./video-fields";
+import { videoName, type VideoRow } from "@/lib/videos";
+import { VideoForm } from "./video-form";
 
-function EditForm({ video, onClose }: { video: VideoRow; onClose: () => void }) {
-  const form = useForm<VideoFormValues>({ defaultValues: toVideoForm(video) });
-  const [image, setImage] = useState<File | null>(null);
+type DialogProps = { video: VideoRow; open: boolean; onOpenChange: (open: boolean) => void };
 
-  const submit = form.handleSubmit(async (values) => {
-    try {
-      const r = await updateVideo(video.id, values, image);
-      if (!r.ok) {
-        for (const [name, message] of Object.entries(r.errors ?? {})) {
-          form.setError(name as keyof VideoFormValues, { message });
-        }
-        return void toast.error(r.message);
-      }
-    } catch {
-      return void toast.error("Không lưu được, thử lại sau");
-    }
-    toast.success("Đã lưu video");
-    onClose();
-  });
-
+function EditDialog({ video, open, onOpenChange }: DialogProps) {
   return (
-    <form onSubmit={submit} onPaste={(e) => pasteImage(e, setImage)} noValidate className="grid gap-4">
-      <VideoFields full form={form} image={image} onImage={setImage} savedImage={video.thumbnail_path} />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Hủy
-        </Button>
-        <Button type="submit" disabled={form.formState.isSubmitting}>
-          {form.formState.isSubmitting ? "Đang lưu…" : "Lưu video"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-/** Nội dung của /videos?id=…: đóng hộp thoại là bỏ `id` khỏi URL. */
-export function VideoDialog({ video, closeHref }: { video: VideoRow | null; closeHref: string }) {
-  const router = useRouter();
-  const [closing, startTransition] = useTransition();
-  const close = () => startTransition(() => router.replace(closeHref, { scroll: false }));
-
-  return (
-    <Dialog open={!closing} onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[90vh] overflow-y-auto sm:max-w-[600px]"
-        // Hộp thoại mở theo URL nên không có nút mở để focus quay về: đưa về dòng của video
-        finalFocus={() => document.querySelector<HTMLElement>("[data-row-link][aria-current]")}
-      >
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{video ? "Sửa video" : "Không tìm thấy video"}</DialogTitle>
-          <DialogDescription className="break-all">
-            {video ? (
-              <a href={video.video_url} target="_blank" rel="noopener noreferrer">
-                {video.video_url}
-              </a>
-            ) : (
-              "Link không đúng hoặc video đã bị xóa."
-            )}
-          </DialogDescription>
+          <DialogTitle>Sửa video</DialogTitle>
         </DialogHeader>
-        {video ? (
-          <EditForm video={video} onClose={close} />
-        ) : (
-          <DialogFooter>
-            <Button variant="outline" onClick={close}>
-              Về danh sách video
-            </Button>
-          </DialogFooter>
-        )}
+        <EditForm video={video} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-export function DeleteVideoButton({ id, name }: { id: string; name: string }) {
-  const [open, setOpen] = useState(false);
+// Mount khi hộp thoại mở, nên luôn lấy ghi chú mới nhất dù bản tự lưu chưa kịp về server.
+function EditForm({ video, onClose }: { video: VideoRow; onClose: () => void }) {
+  const { id } = video;
+  const [values] = useState(() => ({
+    title: video.title ?? "",
+    creator_name: video.creator_name ?? "",
+    category: video.category ?? "",
+    content_type: video.content_type ?? "",
+    notes: videoNotes.get(id)?.text ?? video.notes ?? "",
+  }));
+  useEffect(() => void videoNotes.flush(id), [id]);
   return (
-    <>
-      <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${name}`} title="Xóa" onClick={() => setOpen(true)}>
+    <VideoForm
+      defaultValues={values}
+      thumbnail={video.thumbnail_path && `/api/files/${encodeURIComponent(video.thumbnail_path)}`}
+      submitLabel="Lưu video"
+      action={async (next, image) => {
+        const r = await updateVideo(id, next, image);
+        if (r.ok) videoNotes.discard(id);
+        return r;
+      }}
+      onClose={onClose}
+    />
+  );
+}
+
+function DeleteDialog({ video, open, onOpenChange, onDeleted }: DialogProps & { onDeleted?: () => void }) {
+  const [pending, startTransition] = useTransition();
+  const name = videoName(video);
+
+  const remove = () =>
+    startTransition(async () => {
+      try {
+        const r = await deleteVideo(video.id);
+        if (!r.ok) return void toast.error(r.message);
+        videoNotes.discard(video.id);
+        toast.success(`Đã xóa "${name}"`);
+        onOpenChange(false);
+        onDeleted?.();
+      } catch {
+        toast.error("Không xóa được, thử lại sau");
+      }
+    });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Xóa video này?</DialogTitle>
+          <DialogDescription className="break-words">
+            &ldquo;{name}&rdquo; cùng ảnh, ghi chú, số liệu, phân tích và liên kết sản phẩm sẽ mất, không khôi phục
+            được. Hook đã lưu từ video này vẫn còn.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Giữ lại
+          </Button>
+          <Button variant="destructive" disabled={pending} onClick={remove}>
+            {pending ? "Đang xóa…" : "Xóa video"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Sửa và xóa ngay trên dòng của danh sách. */
+export function VideoRowActions({ video }: { video: VideoRow }) {
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const name = videoName(video);
+  return (
+    <div className="flex justify-end gap-1">
+      <Button variant="ghost" size="icon-sm" aria-label={`Sửa ${name}`} title="Sửa" onClick={() => setEditing(true)}>
+        <PencilIcon />
+      </Button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Xóa ${name}`} title="Xóa" onClick={() => setDeleting(true)}>
         <Trash2Icon />
       </Button>
+      <EditDialog video={video} open={editing} onOpenChange={setEditing} />
+      <DeleteDialog video={video} open={deleting} onOpenChange={setDeleting} />
+    </div>
+  );
+}
+
+/** Sửa và xóa ở đầu bảng bên phải; xóa xong thì đóng bảng. */
+export function VideoPanelActions({ video, closeHref }: { video: VideoRow; closeHref: string }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setEditing(true)}>
+        <PencilIcon /> Sửa
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Xóa ${videoName(video)}`}
+        title="Xóa"
+        onClick={() => setDeleting(true)}
+      >
+        <Trash2Icon />
+      </Button>
+      <EditDialog video={video} open={editing} onOpenChange={setEditing} />
       <DeleteDialog
-        noun="video"
-        name={name}
-        loses="ảnh, ghi chú, số liệu và phân tích"
-        action={() => deleteVideo(id)}
-        open={open}
-        onOpenChange={setOpen}
+        video={video}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDeleted={() => router.replace(closeHref, { scroll: false })}
       />
     </>
   );

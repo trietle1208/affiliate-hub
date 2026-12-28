@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AiSettings, CriterionInput, ImageInput, NewVideoInput, parseForm, parseInlineField, ProductInput } from "./schemas";
+import { AiSettings, CriterionInput, HookInput, parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
@@ -45,6 +45,12 @@ describe("số gõ kiểu Việt Nam", () => {
     const p = ProductInput.parse({ name: "a", sale_price: "189.000", original_price: "1.250.000", commission_rate: "8,5" });
     expect(p).toMatchObject({ sale_price: 189000, original_price: 1250000, commission_rate: 8.5 });
   });
+
+  it("đã bán 412.000 là 412 nghìn, số lẻ vẫn bị từ chối", () => {
+    expect(ProductInput.parse({ name: "a", sold_count: "412.000" }).sold_count).toBe(412000);
+    expect(ProductInput.parse({ name: "a", sold_count: "1,250,000" }).sold_count).toBe(1250000);
+    expect(errorOf({ name: "a", sold_count: "1,5" }, "sold_count")).toBe("Phải là số nguyên");
+  });
 });
 
 describe("parseInlineField", () => {
@@ -80,6 +86,23 @@ describe("formatDate", () => {
   });
 });
 
+describe("HookInput", () => {
+  it("chỉ bắt buộc câu Hook, ô trống thành null", () => {
+    expect(HookInput.parse({ hook_text: " Đếm cùng mình nhé ", hook_type: "", category: " " })).toEqual({
+      hook_text: "Đếm cùng mình nhé",
+      hook_type: null,
+      category: null,
+      context: null,
+    });
+    expect(HookInput.safeParse({ hook_text: "  " }).success).toBe(false);
+  });
+
+  it("chặn loại Hook lạ", () => {
+    expect(HookInput.safeParse({ hook_text: "a", hook_type: "before_after" }).success).toBe(true);
+    expect(HookInput.safeParse({ hook_text: "a", hook_type: "viral" }).success).toBe(false);
+  });
+});
+
 describe("AiSettings", () => {
   it("chưa lưu lần nào thì dùng 30 giây, 9:16, tối đa 8 giây mỗi cảnh", () => {
     expect(AiSettings.parse({})).toEqual({
@@ -98,42 +121,5 @@ describe("CriterionInput", () => {
     const { weight } = CriterionInput.shape;
     expect(weight.parse("12,5")).toBe(12.5);
     for (const bad of ["", "abc", "0", "101"]) expect(weight.safeParse(bad).success).toBe(false);
-  });
-});
-
-describe("NewVideoInput", () => {
-  it("chỉ cần link; ô trống thành null", () => {
-    expect(NewVideoInput.parse({ video_url: " https://www.tiktok.com/@a/video/1 ", title: "" })).toEqual({
-      video_url: "https://www.tiktok.com/@a/video/1",
-      title: null,
-      creator_name: null,
-      category: null,
-      content_type: null,
-      duration_seconds: null,
-      notes: null,
-    });
-  });
-
-  it("báo lỗi theo từng ô", () => {
-    const r = parseForm(NewVideoInput, { video_url: "javascript:alert(1)", content_type: "toString", duration_seconds: "1,5" });
-    expect(r).toMatchObject({
-      ok: false,
-      errors: {
-        video_url: "Link không hợp lệ (cần http/https)",
-        content_type: "Loại nội dung không hợp lệ",
-        duration_seconds: "Phải là số nguyên",
-      },
-    });
-  });
-});
-
-describe("ImageInput", () => {
-  const file = (size: number, type: string) => new File([new Uint8Array(size)], "a", { type });
-
-  it("chỉ nhận JPG, PNG, WebP tối đa 5 MB", () => {
-    for (const type of ["image/jpeg", "image/png", "image/webp"]) expect(ImageInput.safeParse(file(10, type)).success).toBe(true);
-    for (const type of ["image/svg+xml", "image/gif", "text/html", ""]) expect(ImageInput.safeParse(file(10, type)).success).toBe(false);
-    expect(ImageInput.safeParse(file(5 * 1024 * 1024 + 1, "image/png")).success).toBe(false);
-    expect(ImageInput.safeParse("a.png").success).toBe(false);
   });
 });

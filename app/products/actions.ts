@@ -4,52 +4,44 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
-import { existsMessage, findByLink, type ExistingRecord } from "@/lib/links";
-import {
-  parseForm,
-  parseInlineField,
-  ProductInput,
-  RatingsInput,
-  type InlineField,
-  type ProductFormValues,
-} from "@/lib/schemas";
+import { fieldErrors, parseInlineField, ProductInput, RatingsInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
 import { computeScore, type Ratings } from "@/lib/scoring";
-import { resolveLink } from "@/lib/tiktok";
 
 export type ActionResult =
-  | { ok: true }
+  /** `id`: bản ghi vừa tạo, để thông báo có nút Mở. */
+  | { ok: true; id?: string }
   | { ok: false; message: string; errors?: Record<string, string> };
-
-/** `existing`: link đã có trong app, trả về bản ghi cũ để mở. */
-export type CreateResult =
-  | { ok: true; id: string }
-  | { ok: false; message: string; errors?: Record<string, string>; existing?: ExistingRecord };
 
 const Id = z.uuid("Id sản phẩm không hợp lệ");
 
-export async function createProduct(input: ProductFormValues): Promise<CreateResult> {
-  const p = parseForm(ProductInput, input);
-  if (!p.ok) return p;
-  const product_url = p.data.product_url && (await resolveLink(p.data.product_url));
-  const existing = product_url && (await findByLink(product_url));
-  if (existing) {
-    const message = existsMessage(existing);
-    return { ok: false, message, errors: { product_url: message }, existing };
-  }
-  const [row] = await sql<{ id: string }[]>`
-    insert into products ${sql({ ...p.data, product_url })} returning id`;
-  revalidatePath("/", "layout");
-  return { ok: true, id: row.id };
+/** Bảng của video cũng hiện tên, giá của sản phẩm liên quan. */
+function refresh() {
+  revalidatePath("/products", "layout");
+  revalidatePath("/videos");
+}
+
+function parse(input: unknown): { data: z.output<typeof ProductInput> } | { fail: ActionResult } {
+  const r = ProductInput.safeParse(input);
+  if (r.success) return { data: r.data };
+  return { fail: { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(r.error) } };
+}
+
+export async function createProduct(input: ProductFormValues): Promise<ActionResult> {
+  const p = parse(input);
+  if ("fail" in p) return p.fail;
+  const [{ id }] = await sql<{ id: string }[]>`insert into products ${sql(p.data)} returning id`;
+  refresh();
+  return { ok: true, id };
 }
 
 export async function updateProduct(id: string, input: ProductFormValues): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
   if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
-  const p = parseForm(ProductInput, input);
-  if (!p.ok) return p;
+  const p = parse(input);
+  if ("fail" in p) return p.fail;
   const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -57,7 +49,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
   if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
   await sql`delete from products where id = ${idOk.data}`;
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -69,7 +61,7 @@ export async function updateProductField(id: string, field: InlineField, value: 
   if (!p.ok) return p;
   const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -79,7 +71,7 @@ export async function saveProductNotes(id: string, notes: string): Promise<Actio
   if (!idOk.success || !notesOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
   const r = await sql`update products set notes = ${notesOk.data} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -107,6 +99,6 @@ export async function saveProductScore(id: string, ratings: Ratings): Promise<Ac
     return true;
   });
   if (!found) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }

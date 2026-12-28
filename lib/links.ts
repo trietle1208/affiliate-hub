@@ -1,23 +1,32 @@
-import { sql } from "@/lib/db";
-import { isTikTok, videoFromLink, type LinkKind } from "@/lib/tiktok";
+/** Nhận ra nội dung ở ô Thêm nhanh. Chạy được ở cả trình duyệt và server. */
 
-export type ExistingRecord = { kind: LinkKind; id: string; title: string };
+export const TIKTOK_HOSTS = ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"];
 
-export const existsMessage = (r: ExistingRecord) =>
-  `Link này đã có ở ${r.kind === "video" ? "video" : "sản phẩm"} “${r.title}”`;
+export type LinkKind = "video" | "product";
+export type Detected = { kind: LinkKind | "unknown"; url: string } | { kind: "text"; text: string };
 
-/** Bản ghi đã lưu link này. `link` là kết quả của resolveLink. */
-export async function findByLink(link: string): Promise<ExistingRecord | null> {
-  // Cùng một video có thể có link khác nhau (/@ten/… và /@/…), nên so theo mã video.
-  const id = videoFromLink(link)?.id;
-  // Sản phẩm thêm từ trước còn giữ query tracking; query của trang khác thì có thể là mã sản phẩm.
-  const [row] = await sql<ExistingRecord[]>`
-    select 'video' as kind, id, coalesce(title, creator_name, video_url) as title from videos
-    where video_url = ${link} ${id ? sql`or video_url like ${`%/${id}`}` : sql``}
-    union all
-    select 'product', id, name from products
-    where product_url = ${link}
-      ${isTikTok(new URL(link)) ? sql`or rtrim(split_part(product_url, '?', 1), '/') = ${link}` : sql``}
-    limit 1`;
-  return row ?? null;
+/** Link rút gọn, ví dụ vt.tiktok.com/ZS…: phải mở ra mới biết là video hay sản phẩm. */
+export function isShortLink(url: string) {
+  const { hostname, pathname } = new URL(url);
+  if (pathname === "/") return false;
+  return /^v[mt]\.tiktok\.com$/.test(hostname) || (/^(www\.)?tiktok\.com$/.test(hostname) && pathname.startsWith("/t/"));
+}
+
+export function linkKind(url: string): LinkKind | "unknown" {
+  const { hostname, pathname } = new URL(url);
+  if (hostname === "shop.tiktok.com") return "product";
+  if (!TIKTOK_HOSTS.includes(hostname)) return "unknown";
+  if (/^\/(view\/product|shop)\//.test(pathname)) return "product";
+  if (/^\/@[^/]*\/(video|photo)\/\d+/.test(pathname) || isShortLink(url)) return "video";
+  return "unknown";
+}
+
+export function detectInput(input: string): Detected | null {
+  const text = input.trim();
+  if (!text) return null;
+  // Nút Chia sẻ của TikTok có khi copy cả câu kèm link; link gõ tay có khi thiếu https://
+  const found =
+    text.match(/https?:\/\/\S+/i)?.[0] ?? (/^([a-z]+\.)?tiktok\.com\/\S+$/i.test(text) ? `https://${text}` : null);
+  if (!found || !URL.canParse(found)) return { kind: "text", text };
+  return { kind: linkKind(found), url: found };
 }

@@ -2,10 +2,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const WIDTHS = ["w-3/4", "w-1/2", "w-2/3", "w-3/5"];
 
-/** Khung chờ của bảng bên phải: đầu bảng, rồi bốn phần thu gọn được. */
-export function ProductPanelSkeleton() {
+/** Khung chờ của bảng bên phải: đầu bảng, rồi bốn phần thu gọn được. Dùng cho Sản phẩm và Video. */
+export function ProductPanelSkeleton({ label = "Đang tải sản phẩm" }: { label?: string }) {
   return (
-    <div role="status" aria-label="Đang tải sản phẩm" className="w-[500px] shrink-0 border-l bg-card">
+    <div role="status" aria-label={label} className="w-[500px] shrink-0 border-l bg-card">
       <div className="grid gap-6 border-b px-6 py-6">
         <Skeleton className="h-4 w-64" />
         <Skeleton className="h-5 w-20" />
@@ -24,7 +24,7 @@ export function ProductPanelSkeleton() {
   );
 }
 
-/** Khung chờ cùng hình dạng với thanh lọc và bảng của Sản phẩm, Video. */
+/** Khung chờ cùng hình dạng với thanh lọc và bảng, dùng cho Sản phẩm và Video. */
 export function ProductsSkeleton({ label = "Đang tải sản phẩm" }: { label?: string }) {
   return (
     <div role="status" aria-label={label}>

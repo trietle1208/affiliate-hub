@@ -187,7 +187,7 @@ Một ô nhập duy nhất, app tự nhận ra nội dung:
 
 | Nhập vào | Kết quả |
 |---|---|
-| Link video TikTok | Tự điền người đăng. Nhập tiêu đề, dán hoặc chọn ảnh, chọn danh mục, loại nội dung rồi lưu |
+| Link video TikTok | Tự điền người đăng, và tiêu đề, ảnh nếu TikTok trả về. Dán ảnh bằng Ctrl V hoặc chọn từ máy. Chọn danh mục, loại nội dung rồi lưu |
 | Link sản phẩm | Điền sẵn link. Nhập tên, giá, % hoa hồng |
 | Link không nhận ra | Hỏi "Đây là sản phẩm hay video?" |
 | Chữ thường | Lưu thành ý tưởng |
@@ -195,7 +195,7 @@ Một ô nhập duy nhất, app tự nhận ra nội dung:
 - Loại được nhận ra hiện ngay dưới ô nhập và đổi được bằng một cú bấm.
 - Lưu xong có thông báo kèm nút **Mở**. Có lựa chọn "Lưu và thêm tiếp".
 - Link đã có trong app thì báo và mở bản ghi cũ.
-- Chỉ link là bắt buộc với video. Các thông tin khác bỏ trống được, bổ sung sau.
+- Không lấy được thông tin video thì vẫn cho nhập tay và lưu.
 
 ## 6. Design system
 

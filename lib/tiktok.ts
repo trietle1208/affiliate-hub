@@ -1,69 +1,86 @@
-/** Loại bản ghi mà một link có thể tạo ra. */
-export type LinkKind = "video" | "product";
+import { z } from "zod";
+import { isShortLink, linkKind, TIKTOK_HOSTS } from "./links";
+import { MAX_IMAGE_BYTES } from "./schemas";
+import { IMAGE_TYPES, saveUpload } from "./uploads";
 
-const VIDEO_HOSTS = new Set(["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"]);
-const VIDEO_PATH = /^\/@([^/]*)\/(?:video|photo)\/(\d+)\/?$/;
-
-function parseLink(text: string) {
-  const url = URL.parse(text.trim());
-  return url && /^https?:$/.test(url.protocol) ? url : null;
-}
-
-export const isTikTok = (url: URL) => url.hostname === "tiktok.com" || url.hostname.endsWith(".tiktok.com");
-
-// vt.tiktok.com/ZS…, vm.tiktok.com/ZM…, www.tiktok.com/t/ZT…
-const isShort = (url: URL) => /^v[mt]\.tiktok\.com$/.test(url.hostname) || url.pathname.startsWith("/t/");
-
-/** Dạng dùng để lưu và so trùng: link TikTok bỏ query tracking, link khác giữ nguyên vì query có thể là mã sản phẩm. */
-export function cleanLink(text: string) {
-  const url = parseLink(text);
-  if (!url || !isTikTok(url)) return text.trim();
-  const host = url.hostname === "tiktok.com" ? "www.tiktok.com" : url.hostname;
-  return `https://${host}${url.pathname.replace(/\/+$/, "")}`;
-}
-
-/** Link TikTok đã bỏ query tracking; null nếu không phải host của video TikTok. */
-export function normalizeTikTokUrl(text: string) {
-  const url = parseLink(text);
-  return url && VIDEO_HOSTS.has(url.hostname) ? cleanLink(text) : null;
-}
-
-/** null = không phải link; "unknown" = là link nhưng phải hỏi người dùng. */
-export function detectLink(text: string): LinkKind | "unknown" | null {
-  const url = parseLink(text);
-  if (!url) return null;
-  if (!isTikTok(url)) return "unknown";
-  if (
-    url.hostname.endsWith("shop.tiktok.com") ||
-    /^\/(view\/product|shop)\//.test(url.pathname) ||
-    url.searchParams.get("page") === "TikTokShop"
-  )
-    return "product";
-  return normalizeTikTokUrl(text) && (isShort(url) || VIDEO_PATH.test(url.pathname)) ? "video" : "unknown";
-}
-
-/** Người đăng và mã video đọc được từ link đầy đủ dạng /@ten/video/123. */
-export function videoFromLink(text: string) {
-  const url = parseLink(text);
-  const match = url && isTikTok(url) ? VIDEO_PATH.exec(url.pathname) : null;
-  return match && { creator: match[1] ? `@${match[1]}` : null, id: match[2] };
+/** Link TikTok ở dạng gọn, bỏ query tracking. Host khác 4 host đã biết → null. */
+export function normalizeTikTokUrl(url: string) {
+  if (!URL.canParse(url)) return null;
+  const { protocol, hostname, pathname } = new URL(url);
+  const path = pathname.replace(/\/+$/, "");
+  if (!/^https?:$/.test(protocol) || !TIKTOK_HOSTS.includes(hostname) || !path) return null;
+  return `https://${hostname === "tiktok.com" ? "www.tiktok.com" : hostname}${path}`;
 }
 
 /**
- * Như cleanLink, nhưng đổi link rút gọn về link đầy đủ: mỗi lần chia sẻ TikTok sinh một mã khác,
- * giữ nguyên thì không nhận ra link trùng. Không đổi được (mất mạng, link hỏng) thì giữ link rút gọn.
+ * Link rút gọn → link đầy đủ, để cùng một video dán hai kiểu link vẫn nhận ra là một.
+ * Chỉ gọi tới host của TikTok; không mở được thì giữ link rút gọn.
  */
-export async function resolveLink(text: string) {
-  const url = parseLink(text);
-  const clean = cleanLink(text);
-  if (!url || !isTikTok(url) || !isShort(url)) return clean;
+export async function resolveShortLink(url: string) {
+  let current = url;
   try {
-    const res = await fetch(clean, { redirect: "manual", signal: AbortSignal.timeout(5000) });
-    const target = URL.parse(res.headers.get("location") ?? "", clean);
-    // Link hỏng bị chuyển về trang chủ TikTok, nên chỉ nhận đích là video hoặc sản phẩm.
-    if (target && !isShort(target) && ["video", "product"].includes(detectLink(target.href) ?? "")) {
-      return cleanLink(target.href);
+    for (let hop = 0; hop < 3 && isShortLink(current); hop++) {
+      const res = await fetch(current, { redirect: "manual", signal: AbortSignal.timeout(5_000) });
+      await res.body?.cancel();
+      const next = res.headers.get("location");
+      if (!next) return url;
+      current = new URL(next, current).href;
     }
-  } catch {}
-  return clean;
+    // Link hỏng thì TikTok chuyển về trang chủ.
+    return linkKind(current) === "unknown" || isShortLink(current) ? url : current;
+  } catch {
+    return url;
+  }
+}
+
+/** `@ten` có sẵn trong link đầy đủ. */
+export function creatorFromUrl(url: string) {
+  return new URL(url).pathname.match(/^\/(@[^/]+)\//)?.[1] ?? null;
+}
+
+// Từ 2026 TikTok thường không trả title, author và thumbnail nữa, nên trường nào cũng có thể thiếu.
+const OEmbed = z.object({
+  title: z.string().trim().max(5000).optional().catch(undefined),
+  author_name: z.string().trim().max(200).optional().catch(undefined),
+  thumbnail_url: z.url({ protocol: /^https$/ }).optional().catch(undefined),
+});
+export type OEmbed = z.output<typeof OEmbed>;
+
+export async function fetchOEmbed(url: string): Promise<OEmbed | null> {
+  try {
+    const res = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? OEmbed.parse(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Tải ảnh về data/uploads vì link ảnh của TikTok sẽ hết hạn. Không tải được → null. */
+export async function downloadThumbnail(url: string) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const type = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    const ext = Object.keys(IMAGE_TYPES).find((k) => IMAGE_TYPES[k] === type);
+    if (!res.ok || !res.body || !ext) {
+      await res.body?.cancel();
+      return null;
+    }
+    // Đếm trong lúc tải: content-length có thể thiếu hoặc sai.
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) {
+      size += r.value.byteLength;
+      if (size > MAX_IMAGE_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(r.value);
+    }
+    return await saveUpload(Buffer.concat(chunks), ext);
+  } catch {
+    return null;
+  }
 }

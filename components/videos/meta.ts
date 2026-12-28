@@ -1,6 +1,6 @@
 import { ALL } from "@/components/products/meta";
 
-/** Trạng thái của màn Video nằm trên URL: bộ lọc và video đang mở. */
+/** Toàn bộ trạng thái của màn Video nằm trên URL: bộ lọc và video đang mở. */
 export type VideosView = { q: string; category: string; type: string; id: string | null };
 
 export function videosHref(v: VideosView) {

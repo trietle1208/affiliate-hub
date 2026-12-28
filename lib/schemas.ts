@@ -28,10 +28,11 @@ const optNum = (min: number, max: number, { int = false, parse = parseDecimal } 
 // Giá tối đa 10 tỷ để giá × % hoa hồng không tràn numeric(14,2) của cột estimated_commission.
 const MAX_PRICE = 10_000_000_000;
 
-// Giá gõ kiểu "189.000" là 189 nghìn; Number() sẽ hiểu thành 189.
-const optPrice = optNum(0, MAX_PRICE, {
-  parse: (v) => (/^\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, "")) : parseDecimal(v)),
-});
+// Số gõ kiểu "189.000" là 189 nghìn; Number() sẽ hiểu thành 189.
+const parseGrouped = (v: string) =>
+  /^\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, "")) : parseDecimal(v);
+
+const optPrice = optNum(0, MAX_PRICE, { parse: parseGrouped });
 
 export const ProductInput = z.object({
   name: z.string().trim().min(1, "Nhập tên sản phẩm"),
@@ -43,7 +44,7 @@ export const ProductInput = z.object({
   sale_price: optPrice,
   commission_rate: optNum(0, 100),
   rating: optNum(0, 5),
-  sold_count: optNum(0, Number.MAX_SAFE_INTEGER, { int: true }),
+  sold_count: optNum(0, Number.MAX_SAFE_INTEGER, { int: true, parse: parseGrouped }),
   status: z.enum(PRODUCT_STATUSES, "Trạng thái không hợp lệ").default("new"),
   notes: optText,
 });
@@ -67,8 +68,20 @@ export function parseInlineField(field: unknown, value: unknown) {
 /** Giá trị form (toàn chuỗi) — đầu vào của schema. */
 export type ProductFormValues = z.input<typeof ProductInput>;
 
-/** Loại nội dung của video và nhãn hiển thị. */
-export const CONTENT_TYPES = {
+/** Loại nội dung của video tham khảo. */
+export const CONTENT_TYPES = [
+  "review",
+  "demo",
+  "problem_solution",
+  "comparison",
+  "unboxing",
+  "storytelling",
+  "before_after",
+  "testimonial",
+] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
   review: "Đánh giá",
   demo: "Trình diễn",
   problem_solution: "Vấn đề và giải pháp",
@@ -77,34 +90,91 @@ export const CONTENT_TYPES = {
   storytelling: "Kể chuyện",
   before_after: "Trước và sau",
   testimonial: "Người dùng chia sẻ",
-} as const;
-export type ContentType = keyof typeof CONTENT_TYPES;
-export const isContentType = (v: string): v is ContentType => Object.hasOwn(CONTENT_TYPES, v);
-
-export const VideoInput = z.object({
-  title: optText,
-  creator_name: optText,
-  category: optText,
-  content_type: optText.pipe(z.string().refine(isContentType, "Loại nội dung không hợp lệ").nullable()),
-  duration_seconds: optNum(1, 36_000, { int: true }),
-  notes: optText,
-});
-export type VideoFormValues = z.input<typeof VideoInput>;
+};
 
 export const LinkInput = z
   .string()
   .trim()
   .max(2000, "Link quá dài")
   .pipe(z.url({ protocol: /^https?$/, message: "Link không hợp lệ (cần http/https)" }));
-export const NewVideoInput = VideoInput.extend({ video_url: LinkInput });
 
-/** Loại ảnh nhận được và đuôi file khi lưu. */
-export const IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+/** Phần sửa được của video. Link là khóa của bản ghi nên chỉ nhập lúc thêm. */
+export const VideoDetails = z.object({
+  title: optText,
+  creator_name: optText,
+  category: optText,
+  content_type: optText.pipe(z.enum(CONTENT_TYPES, "Loại nội dung không hợp lệ").nullable()),
+  notes: optText,
+});
+export type VideoFormValues = z.input<typeof VideoDetails>;
+
+/** Loại Hook. Thứ tự này cũng là thứ tự nhóm ở /hooks. */
+export const HOOK_TYPES = [
+  "curiosity",
+  "problem",
+  "benefit",
+  "comparison",
+  "storytelling",
+  "social_proof",
+  "demonstration",
+  "shock",
+  "before_after",
+] as const;
+export type HookType = (typeof HOOK_TYPES)[number];
+
+export const HOOK_TYPE_LABELS: Record<HookType, string> = {
+  curiosity: "Gây tò mò",
+  problem: "Nêu vấn đề",
+  benefit: "Nêu lợi ích",
+  comparison: "So sánh",
+  storytelling: "Kể chuyện",
+  social_proof: "Nhiều người dùng",
+  demonstration: "Trình diễn",
+  shock: "Gây sốc",
+  before_after: "Trước và sau",
+};
+
+export const HookInput = z.object({
+  hook_text: z.string().trim().min(1, "Nhập câu Hook"),
+  hook_type: optText.pipe(z.enum(HOOK_TYPES, "Loại Hook không hợp lệ").nullable()),
+  category: optText,
+  context: optText,
+});
+export type HookFormValues = z.input<typeof HookInput>;
+
+const metric = z
+  .string()
+  .trim()
+  .min(1, "Nhập số, không có thì ghi 0")
+  .transform(parseGrouped)
+  .pipe(z.number("Phải là số, ví dụ 28.900").int("Phải là số nguyên").min(0, "Tối thiểu 0"));
+
+/** Một lần nhập số liệu video. Lượt lưu không phải video nào cũng hiện nên được để trống. */
+export const MetricsInput = z.object({
+  views: metric,
+  likes: metric,
+  comments: metric,
+  shares: metric,
+  saves: optNum(0, Number.MAX_SAFE_INTEGER, { int: true, parse: parseGrouped }),
+});
+export type MetricsFormValues = z.input<typeof MetricsInput>;
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Ảnh người dùng dán hoặc chọn. Kiểm tra ở form và lại ở server. */
 export const ImageInput = z
   .file("Ảnh không hợp lệ")
-  .min(1, "Ảnh trống")
-  .max(5 * 1024 * 1024, "Ảnh tối đa 5 MB")
-  .mime(Object.keys(IMAGE_TYPES) as (keyof typeof IMAGE_TYPES)[], "Chỉ nhận ảnh JPG, PNG hoặc WebP");
+  .mime(["image/jpeg", "image/png", "image/webp"], "Chỉ nhận ảnh JPG, PNG hoặc WebP")
+  .max(MAX_IMAGE_BYTES, "Ảnh tối đa 5 MB");
+
+/** Lỗi đầu tiên của từng trường, để hiện ngay dưới ô nhập. */
+export const fieldErrors = (error: z.ZodError) =>
+  Object.fromEntries(
+    Object.entries(z.flattenError(error).fieldErrors as Record<string, string[] | undefined>).map(([k, v]) => [
+      k,
+      v?.[0] ?? "",
+    ]),
+  );
 
 export const RatingsInput = z.record(z.string(), z.number().int().min(1).max(10));
 
@@ -142,12 +212,3 @@ export const fieldRule = (schema: z.ZodType) => (value: unknown) => {
   const r = schema.safeParse(value);
   return r.success || r.error.issues[0].message;
 };
-
-/** Kiểm tra dữ liệu form ở Server Action; lỗi trả về theo từng ô. */
-export function parseForm<T extends z.ZodType>(schema: T, input: unknown) {
-  const r = schema.safeParse(input);
-  if (r.success) return { ok: true as const, data: r.data };
-  const errors: Record<string, string> = {};
-  for (const i of r.error.issues) errors[String(i.path[0])] ??= i.message;
-  return { ok: false as const, message: "Dữ liệu chưa hợp lệ", errors };
-}

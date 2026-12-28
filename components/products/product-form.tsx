@@ -2,10 +2,8 @@
 
 import { useId, type ComponentProps } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
 import type { ActionResult } from "@/app/products/actions";
-import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
+import { SaveFormFooter, useSaveForm } from "@/components/save-form";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -26,16 +24,23 @@ export const textareaClass =
 /** `full` = mọi trường của products (trừ score, image_path); mặc định là form thêm nhanh. */
 export function ProductForm({
   defaultValues,
+  values,
   full = false,
+  autoFocus = true,
   submitLabel,
   action,
   onClose,
+  onSaveMore,
 }: {
   defaultValues?: ProductFormValues;
+  /** Giá trị điền sẵn còn thay đổi khi form đang mở; ô người dùng đã sửa thì giữ nguyên. */
+  values?: ProductFormValues;
   full?: boolean;
+  autoFocus?: boolean;
   submitLabel: string;
   action: (values: ProductFormValues) => Promise<ActionResult>;
   onClose: () => void;
+  onSaveMore?: () => void;
 }) {
   const uid = useId();
   const {
@@ -44,26 +49,8 @@ export function ProductForm({
     control,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<ProductFormValues>({ defaultValues });
-
-  const submit = handleSubmit(async (values) => {
-    let res: ActionResult;
-    try {
-      res = await action(values);
-    } catch {
-      toast.error("Không lưu được, thử lại sau");
-      return;
-    }
-    if (!res.ok) {
-      for (const [name, message] of Object.entries(res.errors ?? {})) {
-        setError(name as keyof ProductFormValues, { message });
-      }
-      toast.error(res.message);
-      return;
-    }
-    toast.success("Đã lưu sản phẩm");
-    onClose();
-  });
+  } = useForm<ProductFormValues>({ defaultValues, values, resetOptions: { keepDirtyValues: true } });
+  const save = useSaveForm({ handleSubmit, setError }, { action, saved: "Đã lưu sản phẩm", path: "/products" });
 
   const field = (name: TextName, label: string, props: ComponentProps<typeof Input> = {}) => (
     <Field data-invalid={!!errors[name]}>
@@ -77,7 +64,8 @@ export function ProductForm({
       <FieldError>{errors[name]?.message}</FieldError>
     </Field>
   );
-  const num = { type: "number", step: "any", inputMode: "decimal" } as const;
+  // Không dùng type="number": gõ "1.250.000" thì trình duyệt trả về chuỗi rỗng và giá trị bị mất.
+  const num = { inputMode: "decimal", autoComplete: "off" } as const;
   const cols = full ? "sm:grid-cols-3" : "sm:grid-cols-2";
   const wide = full ? "sm:col-span-3" : "sm:col-span-2";
   const section = (title: string) => (
@@ -85,10 +73,10 @@ export function ProductForm({
   );
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
+    <form onSubmit={save(onClose)} noValidate className="grid gap-4">
       <div className={`grid gap-4 ${cols}`}>
         {full && section("Thông tin chung")}
-        <div className={wide}>{field("name", "Tên sản phẩm *", { autoFocus: true })}</div>
+        <div className={wide}>{field("name", "Tên sản phẩm *", { autoFocus })}</div>
         <div className={wide}>{field("product_url", "Link sản phẩm", { placeholder: "https://…" })}</div>
         {!full && (
           <>
@@ -110,7 +98,7 @@ export function ProductForm({
             {field("commission_rate", "% hoa hồng", num)}
             {section("Đánh giá và trạng thái")}
             {field("rating", "Đánh giá (0–5)", num)}
-            {field("sold_count", "Đã bán", { ...num, step: 1 })}
+            {field("sold_count", "Đã bán", num)}
             <Field data-invalid={!!errors.status}>
               <FieldLabel htmlFor={`${uid}-status`}>Trạng thái</FieldLabel>
               <Controller
@@ -142,14 +130,12 @@ export function ProductForm({
         )}
       </div>
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Hủy
-        </Button>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Đang lưu…" : submitLabel}
-        </Button>
-      </DialogFooter>
+      <SaveFormFooter
+        saving={isSubmitting}
+        submitLabel={submitLabel}
+        onClose={onClose}
+        onSaveMore={onSaveMore && save(onSaveMore)}
+      />
     </form>
   );
 }

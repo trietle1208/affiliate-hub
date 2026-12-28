@@ -2,31 +2,52 @@
 
 import { useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ALL } from "@/components/products/meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ALL } from "@/components/products/meta";
 
-export type ToolbarFilter = {
-  /** Tên tham số trong view. */
-  key: string;
+
+function FilterSelect({
+  label,
+  className,
+  value,
+  items,
+  onChange,
+}: {
   label: string;
-  /** {giá trị: nhãn}, chưa gồm mục "không lọc". */
+  className: string;
+  value: string;
   items: Record<string, string>;
-  allLabel: string;
-};
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Select value={value} items={items} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger aria-label={label} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {Object.entries(items).map(([v, text]) => (
+          <SelectItem key={v} value={v}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
-/** Hàng bộ lọc của một danh sách: ô tìm, các ô chọn, nút xóa bộ lọc. */
+/** Hàng bộ lọc: ô tìm và các ô chọn. Trạng thái lọc nằm hoàn toàn trên URL; server đọc lại và lọc ở DB. */
 export function ListToolbar<V extends { q: string }>({
   view,
-  hrefFor,
+  href,
   searchLabel,
-  filters,
+  selects,
 }: {
   view: V;
-  hrefFor: (view: V) => string;
+  href: (view: V) => string;
   searchLabel: string;
-  filters: ToolbarFilter[];
+  selects: { key: Exclude<keyof V & string, "q">; label: string; all: string; items: Record<string, string> }[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -44,12 +65,10 @@ export function ListToolbar<V extends { q: string }>({
     latest.current = view;
   }, [view]);
 
-  // Trạng thái lọc nằm hoàn toàn trên URL; server đọc lại và lọc ở DB.
   const update = (patch: Record<string, string>) =>
-    startTransition(() => router.replace(hrefFor({ ...latest.current, ...patch }), { scroll: false }));
+    startTransition(() => router.replace(href({ ...latest.current, ...patch }), { scroll: false }));
 
-  const valueOf = (key: string) => String(view[key as keyof V]);
-  const filtered = view.q !== "" || filters.some((f) => valueOf(f.key) !== ALL);
+  const filtered = view.q !== "" || selects.some(({ key }) => view[key] !== ALL);
 
   return (
     <div aria-busy={pending} className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-6">
@@ -65,30 +84,23 @@ export function ListToolbar<V extends { q: string }>({
           timer.current = setTimeout(() => update({ q }), 300);
         }}
       />
-      {filters.map(({ key, label, items, allLabel }) => {
-        const all: Record<string, string> = { [ALL]: allLabel, ...items };
-        return (
-          <Select key={key} value={valueOf(key)} items={all} onValueChange={(v) => v && update({ [key]: v })}>
-            <SelectTrigger aria-label={label} className="w-[140px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {Object.entries(all).map(([v, text]) => (
-                <SelectItem key={v} value={v}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        );
-      })}
+      {selects.map(({ key, label, all, items }) => (
+        <FilterSelect
+          key={key}
+          label={label}
+          className="w-[140px]"
+          value={String(view[key])}
+          items={{ [ALL]: all, ...items }}
+          onChange={(value) => update({ [key]: value })}
+        />
+      ))}
       {filtered && (
         <Button
           variant="ghost"
           onClick={() => {
             clearTimeout(timer.current);
             if (search.current) search.current.value = "";
-            update({ q: "", ...Object.fromEntries(filters.map((f) => [f.key, ALL])) });
+            update({ q: "", ...Object.fromEntries(selects.map(({ key }) => [key, ALL])) });
           }}
         >
           Xóa bộ lọc
@@ -97,11 +109,3 @@ export function ListToolbar<V extends { q: string }>({
     </div>
   );
 }
-
-/** Danh mục lấy từ DB thành `items` của ô chọn. */
-export const categoryFilter = (categories: string[]): ToolbarFilter => ({
-  key: "category",
-  label: "Lọc theo danh mục",
-  allLabel: "Mọi danh mục",
-  items: Object.fromEntries(categories.map((c) => [c, c])),
-});

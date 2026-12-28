@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { toast } from "sonner";
 import { createProduct, deleteProduct, updateProduct } from "@/app/products/actions";
-import { DeleteDialog } from "@/components/delete-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -85,10 +86,12 @@ function EditForm({ id, initial, onClose }: { id: string; initial: ProductFormVa
   );
 }
 
-function DeleteProductDialog({
+function DeleteDialog({
   id,
+  name,
+  open,
+  onOpenChange,
   onDeleted,
-  ...props
 }: {
   id: string;
   name: string;
@@ -96,17 +99,41 @@ function DeleteProductDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void;
 }) {
-  return (
-    <DeleteDialog
-      noun="sản phẩm"
-      loses="ghi chú, lịch sử giá, hoa hồng và điểm"
-      action={() => deleteProduct(id)}
-      onDeleted={() => {
+  const [pending, startTransition] = useTransition();
+
+  const remove = () =>
+    startTransition(async () => {
+      try {
+        const r = await deleteProduct(id);
+        if (!r.ok) return void toast.error(r.message);
         productNotes.discard(id);
+        toast.success(`Đã xóa "${name}"`);
+        onOpenChange(false);
         onDeleted?.();
-      }}
-      {...props}
-    />
+      } catch {
+        toast.error("Không xóa được, thử lại sau");
+      }
+    });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Xóa sản phẩm này?</DialogTitle>
+          <DialogDescription>
+            &ldquo;{name}&rdquo; cùng ghi chú, lịch sử giá, hoa hồng, điểm và liên kết video sẽ mất, không khôi phục được.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Giữ lại
+          </Button>
+          <Button variant="destructive" disabled={pending} onClick={remove}>
+            {pending ? "Đang xóa…" : "Xóa sản phẩm"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -125,7 +152,7 @@ export function RowActions({ id, name, initial }: ActionsProps) {
         <Trash2Icon />
       </Button>
       <EditDialog id={id} initial={initial} open={editing} onOpenChange={setEditing} />
-      <DeleteProductDialog id={id} name={name} open={deleting} onOpenChange={setDeleting} />
+      <DeleteDialog id={id} name={name} open={deleting} onOpenChange={setDeleting} />
     </div>
   );
 }
@@ -144,7 +171,7 @@ export function PanelActions({ id, name, initial, closeHref }: ActionsProps & { 
         <Trash2Icon />
       </Button>
       <EditDialog id={id} initial={initial} open={editing} onOpenChange={setEditing} />
-      <DeleteProductDialog
+      <DeleteDialog
         id={id}
         name={name}
         open={deleting}

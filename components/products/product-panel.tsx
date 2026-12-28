@@ -1,16 +1,17 @@
-import { type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLinkIcon, SearchXIcon } from "lucide-react";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
-import { PanelSection, SidePanel } from "@/components/side-panel";
+import { RelatedItems } from "@/components/related-items";
+import { Info, PanelSection, SidePanel } from "@/components/side-panel";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
 import { toFormValues, type ProductRow } from "@/lib/products";
+import { videosOfProduct } from "@/lib/related";
 import type { ProductStatus } from "@/lib/schemas";
-import { cn, formatDateTime, formatDecimal, formatVND } from "@/lib/utils";
+import { cn, formatDateTime, formatDecimal, formatPercent, formatVND } from "@/lib/utils";
 import { HistoryChart } from "./history-chart";
 import { InlineField } from "./inline-field";
 import { STATUS_META } from "./meta";
@@ -18,8 +19,6 @@ import { NotesForm } from "./notes-form";
 import { PanelActions } from "./product-dialogs";
 import { ScoreForm } from "./score-form";
 import { StatusSelect } from "./status-select";
-
-const pct = (v: string | null) => (v === null ? "—" : `${formatDecimal(v)}%`);
 
 type HistoryRow = {
   sale_price: string | null;
@@ -30,17 +29,6 @@ type HistoryRow = {
 };
 
 type ScoreRow = { total: string; breakdown: { criteria_id: string; rating: number }[]; created_at: Date };
-
-function Info({ label, children, strong = false }: { label: string; children: ReactNode; strong?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("break-words tabular-nums", strong && "flex min-h-7 items-center text-lg font-semibold")}>
-        {children}
-      </dd>
-    </div>
-  );
-}
 
 function History({ rows }: { rows: HistoryRow[] }) {
   const chart = rows.map((r) => ({
@@ -89,7 +77,7 @@ function History({ rows }: { rows: HistoryRow[] }) {
               <TableRow key={row.i}>
                 <TableCell className="tabular-nums">{formatDateTime(row.r.recorded_at)}</TableCell>
                 {cell(row, "sale_price", formatVND(row.r.sale_price))}
-                {cell(row, "commission_rate", pct(row.r.commission_rate))}
+                {cell(row, "commission_rate", formatPercent(row.r.commission_rate))}
                 {cell(row, "sold_count", formatDecimal(row.r.sold_count))}
                 {cell(row, "status", row.r.status ? STATUS_META[row.r.status].label : "—", false)}
               </TableRow>
@@ -106,7 +94,7 @@ function History({ rows }: { rows: HistoryRow[] }) {
 export async function ProductPanel({ id, closeHref }: { id: string; closeHref: string }) {
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
   const valid = z.uuid().safeParse(id).success;
-  const [[p], history, [score], criteria] = valid
+  const [[p], history, [score], criteria, videos] = valid
     ? await Promise.all([
         sql<ProductRow[]>`select * from products where id = ${id}`,
         sql<HistoryRow[]>`
@@ -116,8 +104,9 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
           select total, breakdown, created_at from product_scores
           where product_id = ${id} order by created_at desc limit 1`,
         getCriteria(),
+        videosOfProduct(id),
       ])
-    : [[], [], [], []];
+    : [[], [], [], [], []];
 
   if (!p) {
     return (
@@ -169,7 +158,7 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
             </Info>
             <Info label="Hoa hồng" strong>
               <InlineField id={p.id} field="commission_rate" value={form.commission_rate ?? ""}>
-                {pct(p.commission_rate)}
+                {formatPercent(p.commission_rate)}
               </InlineField>
             </Info>
             <Info label="Ước tính" strong>
@@ -209,11 +198,14 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
           </div>
         )}
       </PanelSection>
+      <PanelSection title="Video liên quan">
+        <RelatedItems key={p.id} kind="video" ownerId={p.id} items={videos} />
+      </PanelSection>
       <PanelSection title="Lịch sử giá">
         <History rows={history} />
       </PanelSection>
       <PanelSection title="Ghi chú">
-        <NotesForm key={p.id} id={p.id} name={p.name} initial={p.notes ?? ""} />
+        <NotesForm kind="product" key={p.id} id={p.id} name={p.name} initial={p.notes ?? ""} />
       </PanelSection>
       <PanelSection title="Thông tin khác">
         <dl className="grid grid-cols-2 gap-4 px-6 pb-4">

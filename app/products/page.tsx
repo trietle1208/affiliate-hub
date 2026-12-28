@@ -18,7 +18,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { sql } from "@/lib/db";
 import { toFormValues, type ProductRow } from "@/lib/products";
 import { PRODUCT_STATUSES } from "@/lib/schemas";
-import { cn, formatDate, formatDecimal, formatVND, likePattern, one } from "@/lib/utils";
+import { cn, formatDate, formatDecimal, formatVND, likePattern } from "@/lib/utils";
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 function orderBy(sort: ProductSort) {
   switch (sort) {
@@ -76,12 +78,13 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
   const sort = PRODUCT_SORTS.find((s) => s === one(sp.sort)) ?? "updated";
   const id = one(sp.id) || null;
   const view: ProductsView = { q, status: status ?? ALL, category: category ?? ALL, sort, id };
+  const pattern = likePattern(q);
 
   const [rows, categories] = await Promise.all([
     sql<ProductRow[]>`
       select * from products
       where true
-        ${q ? sql`and name ilike ${likePattern(q)}` : sql``}
+        ${q ? sql`and name ilike ${pattern}` : sql``}
         ${status ? sql`and status = ${status}` : sql``}
         ${category ? sql`and category = ${category}` : sql``}
       order by ${orderBy(sort)}, created_at desc`,

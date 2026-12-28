@@ -1,270 +1,170 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
-import { CheckIcon, Loader2Icon, PlusIcon } from "lucide-react";
+import { CheckIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
-import { createProduct, type CreateResult } from "@/app/products/actions";
-import { createVideo, lookupLink } from "@/app/videos/actions";
-import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { createProduct } from "@/app/products/actions";
+import { createVideo, lookupLink, type LinkInfo } from "@/app/videos/actions";
+import { ProductForm } from "@/components/products/product-form";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { EMPTY_VIDEO, pasteImage, VideoFields } from "@/components/videos/video-fields";
-import type { ExistingRecord } from "@/lib/links";
-import type { ProductFormValues, VideoFormValues } from "@/lib/schemas";
+import { Skeleton } from "@/components/ui/skeleton";
+import { VideoForm } from "@/components/videos/video-form";
+import { detectInput, type LinkKind } from "@/lib/links";
 import { shortcutBlocked } from "@/lib/shortcuts";
-import { detectLink, videoFromLink, type LinkKind } from "@/lib/tiktok";
 import { cn } from "@/lib/utils";
 
-const KINDS: Record<LinkKind, { label: string; href: string }> = {
-  video: { label: "Video", href: "/videos" },
-  product: { label: "Sản phẩm", href: "/products" },
-};
+const KINDS: { value: LinkKind; label: string }[] = [
+  { value: "video", label: "Video" },
+  { value: "product", label: "Sản phẩm" },
+];
 
-type ProductValues = Pick<ProductFormValues, "name" | "sale_price" | "commission_rate" | "category">;
-const EMPTY_PRODUCT: ProductValues = { name: "", sale_price: "", commission_rate: "", category: "" };
-
-function showErrors<T extends FieldValues>(form: UseFormReturn<T>, errors: Record<string, string> = {}) {
-  for (const [name, message] of Object.entries(errors)) form.setError(name as Path<T>, { message });
+function FormSkeleton() {
+  return (
+    <div role="status" aria-label="Đang xem link" className="grid gap-4">
+      {Array.from({ length: 3 }, (_, i) => (
+        <Skeleton key={i} className="h-8" />
+      ))}
+    </div>
+  );
 }
 
-function QuickAddForm({ onClose }: { onClose: () => void }) {
+function QuickAdd({ onClose, onSaveMore }: { onClose: () => void; onSaveMore: () => void }) {
   const router = useRouter();
   const uid = useId();
-  const linkInput = useRef<HTMLInputElement>(null);
-  const [link, setLink] = useState("");
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<LinkKind | null>(null); // người dùng tự chọn loại
-  const [resolved, setResolved] = useState<LinkKind | null>(null); // link rút gọn thật ra là gì
-  const [checking, setChecking] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [image, setImage] = useState<File | null>(null);
-  const video = useForm<VideoFormValues>({ defaultValues: EMPTY_VIDEO });
-  const product = useForm<ProductValues>({ defaultValues: EMPTY_PRODUCT });
-  void video.formState.dirtyFields; // đăng ký theo dõi để getFieldState().isDirty đúng
+  const [text, setText] = useState("");
+  const [chosen, setChosen] = useState<LinkKind | null>(null); // người dùng tự chọn loại
+  const [found, setFound] = useState<{ link: string; info: LinkInfo | null } | null>(null);
 
-  const detected = detectLink(link);
-  const kind = picked ?? resolved ?? (detected === "unknown" ? null : detected);
+  const input = detectInput(text);
+  const link = input && input.kind !== "text" ? input.url : null;
 
-  // Mỗi lần đổi link là một lượt kiểm tra mới; kết quả của lượt cũ bị bỏ.
-  const turn = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      turn.current = -1;
-    },
-    [],
-  );
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
 
-  const open = (r: Pick<ExistingRecord, "kind" | "id">) => {
-    onClose();
-    router.push(`${KINDS[r.kind].href}?id=${r.id}`);
-  };
-  const openExisting = (r: ExistingRecord, message: string) => {
-    toast.info(message);
-    open(r);
-  };
-
-  const fillCreator = (creator: string | null | undefined) => {
-    if (!video.getFieldState("creator_name").isDirty) video.setValue("creator_name", creator ?? "");
-  };
-
-  const changeLink = (value: string) => {
-    setLink(value);
-    setLinkError(null);
-    setPicked(null);
-    setResolved(null);
-    clearTimeout(timer.current);
-    const current = ++turn.current;
-    const isLink = detectLink(value) !== null;
-    setChecking(isLink);
-    if (!isLink) return;
-    fillCreator(videoFromLink(value)?.creator);
-    timer.current = setTimeout(async () => {
-      // Kiểm tra lỗi thì thôi: lúc lưu server kiểm tra lại.
-      const info = await lookupLink(value).catch(() => null);
-      if (current !== turn.current) return;
-      setChecking(false);
-      if (!info) return;
-      if (info.existing) return openExisting(info.existing, `Link này đã có: “${info.existing.title}”`);
-      setResolved(info.kind);
-      if (info.creator) fillCreator(info.creator);
+  useEffect(() => {
+    if (!link) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      // Không xem được link thì vẫn hiện form để nhập tay.
+      const info = await lookupLink(link).catch(() => null);
+      if (stale) return;
+      if (info?.existing) {
+        toast.info(`Link này đã có: ${info.existing.name}`);
+        close.current();
+        router.push(info.existing.href);
+        return;
+      }
+      setFound({ link, info });
     }, 300);
-  };
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [link, router]);
 
-  const rejectLink = (message: string) => {
-    setLinkError(message);
-    linkInput.current?.focus();
-  };
-
-  const save = async (addMore: boolean) => {
-    if (saving) return;
-    if (!detected) return rejectLink("Dán link video hoặc link sản phẩm, bắt đầu bằng https://");
-    if (!kind) return rejectLink("Chọn Video hoặc Sản phẩm trước khi lưu");
-    clearTimeout(timer.current);
-    turn.current++;
-    setChecking(false);
-    setSaving(true);
-    let r: CreateResult;
-    try {
-      r =
-        kind === "video"
-          ? await createVideo({ ...video.getValues(), video_url: link }, image)
-          : await createProduct({ ...product.getValues(), product_url: link });
-    } catch {
-      return void toast.error("Không lưu được, thử lại sau");
-    } finally {
-      setSaving(false);
-    }
-    if (!r.ok) {
-      if (r.existing) return openExisting(r.existing, r.message);
-      const { video_url, product_url, ...errors } = r.errors ?? {};
-      const badLink = video_url ?? product_url;
-      if (badLink) rejectLink(badLink);
-      if (kind === "video") showErrors(video, errors);
-      else showErrors(product, errors);
-      return void toast.error(r.message);
-    }
-
-    const saved = { kind, id: r.id };
-    toast.success(`Đã lưu ${KINDS[kind].label.toLowerCase()}`, {
-      duration: 8000,
-      action: { label: "Mở", onClick: () => open(saved) },
-    });
-    if (!addMore) return onClose();
-    video.reset(EMPTY_VIDEO);
-    product.reset(EMPTY_PRODUCT);
-    setImage(null);
-    changeLink("");
-    linkInput.current?.focus();
-  };
-
-  const productField = (name: keyof ProductValues, label: string, props: ComponentProps<typeof Input> = {}) => {
-    const error = product.formState.errors[name]?.message;
-    return (
-      <Field data-invalid={!!error}>
-        <FieldLabel htmlFor={`${uid}-${name}`}>{label}</FieldLabel>
-        <Input id={`${uid}-${name}`} aria-invalid={!!error} autoComplete="off" {...product.register(name)} {...props} />
-        <FieldError>{error}</FieldError>
-      </Field>
-    );
-  };
+  const ready = found !== null && found.link === link;
+  const info = ready ? found.info : null;
+  const url = info?.url ?? link ?? "";
+  const detected = info?.kind ?? (input && input.kind !== "text" ? input.kind : "unknown");
+  const kind = chosen ?? (detected === "unknown" ? null : detected);
 
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(false);
-      }}
-      onPaste={(e) => kind === "video" && pasteImage(e, setImage)}
-    >
-      <Field data-invalid={!!linkError}>
-        <FieldLabel htmlFor={`${uid}-link`}>Link</FieldLabel>
-        <div className="relative">
-          <Input
-            ref={linkInput}
-            id={`${uid}-link`}
-            autoFocus
-            autoComplete="off"
-            placeholder="https://…"
-            aria-invalid={!!linkError}
-            aria-describedby={linkError ? `${uid}-link-error` : undefined}
-            className={cn(checking && "pr-8")}
-            value={link}
-            onChange={(e) => changeLink(e.target.value)}
-          />
-          {checking && (
-            <Loader2Icon
-              className="absolute top-2 right-2 size-4 animate-spin text-muted-foreground"
-              aria-label="Đang kiểm tra link"
-            />
-          )}
-        </div>
-        <FieldError id={`${uid}-link-error`}>{linkError}</FieldError>
+    <>
+      <Field>
+        <FieldLabel htmlFor={`${uid}-input`}>Link hoặc tên sản phẩm</FieldLabel>
+        <Input
+          id={`${uid}-input`}
+          autoFocus
+          autoComplete="off"
+          placeholder="Dán link video, link sản phẩm hoặc gõ tên"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setChosen(null);
+          }}
+        />
       </Field>
 
-      {detected && (
-        <fieldset className="grid gap-1">
-          <legend className="mb-1 text-xs font-medium text-muted-foreground">
+      {link && (
+        <div role="group" aria-labelledby={`${uid}-kind`} className="flex items-center gap-2">
+          <span id={`${uid}-kind`} aria-live="polite" className="mr-auto text-muted-foreground">
             {kind ? "Lưu thành" : "Đây là sản phẩm hay video?"}
-          </legend>
-          <div className="flex gap-2">
-            {(Object.keys(KINDS) as LinkKind[]).map((k) => (
-              <label
-                key={k}
-                className={cn(
-                  buttonVariants({ variant: "outline" }),
-                  "cursor-pointer has-checked:border-ring has-checked:bg-accent has-checked:font-semibold has-checked:text-accent-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`${uid}-kind`}
-                  checked={kind === k}
-                  onChange={() => {
-                    setPicked(k);
-                    setLinkError(null);
-                  }}
-                  className="peer sr-only"
-                />
-                <CheckIcon className="hidden peer-checked:block" aria-hidden />
-                {KINDS[k].label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-
-      {detected && kind === "video" && <VideoFields form={video} image={image} onImage={setImage} />}
-      {detected && kind === "product" && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">{productField("name", "Tên sản phẩm *")}</div>
-          {productField("sale_price", "Giá bán (đ)", { inputMode: "decimal" })}
-          {productField("commission_rate", "% hoa hồng", { inputMode: "decimal" })}
-          <div className="sm:col-span-2">{productField("category", "Danh mục", { list: "categories" })}</div>
+          </span>
+          {KINDS.map(({ value, label }) => (
+            <Button
+              key={value}
+              size="sm"
+              variant="outline"
+              aria-pressed={kind === value}
+              onClick={() => setChosen(value)}
+              className={cn(
+                kind === value && "border-ring bg-accent font-semibold text-accent-foreground hover:bg-accent",
+              )}
+            >
+              {kind === value && <CheckIcon />}
+              {label}
+            </Button>
+          ))}
         </div>
       )}
 
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
-          Hủy
-        </Button>
-        {detected && kind && (
-          <>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => save(true)}>
-              Lưu và thêm tiếp
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Đang lưu…" : `Lưu ${KINDS[kind].label.toLowerCase()}`}
-            </Button>
-          </>
-        )}
-      </DialogFooter>
-    </form>
+      {input?.kind === "text" && (
+        <ProductForm
+          autoFocus={false}
+          values={{ name: input.text }}
+          submitLabel="Lưu sản phẩm"
+          action={createProduct}
+          onClose={onClose}
+          onSaveMore={onSaveMore}
+        />
+      )}
+      {/* Chưa rõ loại thì không hiện khung chờ, để hai nút chọn loại không nhảy chỗ */}
+      {link && !ready && kind && <FormSkeleton />}
+      {ready && kind === "product" && (
+        <ProductForm
+          key={url}
+          defaultValues={{ name: "", product_url: url }}
+          submitLabel="Lưu sản phẩm"
+          action={createProduct}
+          onClose={onClose}
+          onSaveMore={onSaveMore}
+        />
+      )}
+      {ready && kind === "video" && (
+        <>
+          {!info?.title && (
+            <p className="text-xs text-muted-foreground">Không lấy được tiêu đề và ảnh từ TikTok. Bạn dán ảnh và nhập tay bên dưới.</p>
+          )}
+          <VideoForm
+            key={url}
+            defaultValues={{ title: info?.title ?? "", creator_name: info?.creator_name ?? "" }}
+            thumbnail={info?.thumbnail_url ?? null}
+            submitLabel="Lưu video"
+            action={(values, image) => createVideo(url, values, image)}
+            onClose={onClose}
+            onSaveMore={onSaveMore}
+          />
+        </>
+      )}
+    </>
   );
 }
 
 function QuickAddDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [round, setRound] = useState(0); // "Lưu và thêm tiếp" bắt đầu lại với ô trống
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Thêm nhanh</DialogTitle>
-          <DialogDescription>Dán link video TikTok hoặc link sản phẩm, app tự nhận ra loại.</DialogDescription>
         </DialogHeader>
-        <QuickAddForm onClose={() => onOpenChange(false)} />
+        <QuickAdd key={round} onClose={() => onOpenChange(false)} onSaveMore={() => setRound((n) => n + 1)} />
       </DialogContent>
     </Dialog>
   );
@@ -298,7 +198,6 @@ export function QuickAddButton() {
   );
 }
 
-/** Nút ở trang Video: cùng hộp thoại, vì video luôn bắt đầu từ một link. */
 export function AddVideoButton({ variant = "default" }: { variant?: "default" | "outline" }) {
   const [open, setOpen] = useState(false);
   return (
