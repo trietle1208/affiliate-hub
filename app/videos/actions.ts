@@ -7,6 +7,7 @@ import { isMissingReference, sql } from "@/lib/db";
 import { linkKind, type LinkKind } from "@/lib/links";
 import { RELATED_KINDS, searchRelated, type RelatedItem, type RelatedKind } from "@/lib/related";
 import {
+  AnalysisInput,
   fieldErrors,
   ImageInput,
   LinkInput,
@@ -183,6 +184,23 @@ export async function addVideoMetrics(id: string, input: MetricsFormValues): Pro
   if (!p.success) return { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(p.error) };
   try {
     await sql`insert into video_metrics ${sql({ ...p.data, video_id: idOk.data })}`;
+  } catch (e) {
+    if (isMissingReference(e)) return { ok: false, message: "Không tìm thấy video" };
+    throw e;
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Mỗi lần lưu là một bản phân tích mới, bản cũ vẫn xem lại được. */
+export async function saveVideoAnalysis(input: AnalysisInput): Promise<ActionResult> {
+  const p = AnalysisInput.safeParse(input);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const { video_id, transcript, ai_model, analysis } = p.data;
+  const { hook_text, hook_type, selling_angle, ...result } = analysis;
+  try {
+    await sql`
+      insert into video_analyses ${sql({ video_id, transcript, hook_text, hook_type, selling_angle, result: sql.json(result), ai_model })}`;
   } catch (e) {
     if (isMissingReference(e)) return { ok: false, message: "Không tìm thấy video" };
     throw e;

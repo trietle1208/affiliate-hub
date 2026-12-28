@@ -16,7 +16,7 @@ import { VideoThumb } from "@/components/videos/video-thumb";
 import { VideosToolbar } from "@/components/videos/videos-toolbar";
 import { sql } from "@/lib/db";
 import { engagementRate, type VideoCounts } from "@/lib/metrics";
-import { CONTENT_TYPE_LABELS, CONTENT_TYPES } from "@/lib/schemas";
+import { CONTENT_TYPE_LABELS, CONTENT_TYPES, HOOK_TYPE_LABELS, HOOK_TYPES, type HookType } from "@/lib/schemas";
 import { cn, formatCompact, formatDate, formatDecimal, formatPercent, likePattern } from "@/lib/utils";
 import { videoName, type VideoRow } from "@/lib/videos";
 
@@ -27,18 +27,35 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
   const q = one(sp.q).trim();
   const category = one(sp.category) || null;
   const type = CONTENT_TYPES.find((t) => t === one(sp.type)) ?? null;
+  const hook = HOOK_TYPES.find((t) => t === one(sp.hook)) ?? null;
+  const analyzed = (["yes", "no"] as const).find((a) => a === one(sp.analyzed)) ?? null;
   const id = one(sp.id) || null;
-  const view: VideosView = { q, category: category ?? ALL, type: type ?? ALL, id };
+  const view: VideosView = {
+    q,
+    category: category ?? ALL,
+    type: type ?? ALL,
+    hook: hook ?? ALL,
+    analyzed: analyzed ?? ALL,
+    id,
+  };
   const pattern = likePattern(q);
 
   const [rows, categories] = await Promise.all([
-    sql<(VideoRow & VideoCounts)[]>`
-      select videos.*, m.views::float8, m.likes::float8, m.comments::float8, m.shares::float8
+    // Loại Hook lấy theo lần phân tích mới nhất
+    sql<(VideoRow & VideoCounts & { analyzed: boolean; hook_type: HookType | null })[]>`
+      select videos.*, m.views::float8, m.likes::float8, m.comments::float8, m.shares::float8,
+        a.video_id is not null as analyzed, a.hook_type
       from videos left join video_latest_metrics m on m.video_id = videos.id
+        left join lateral (
+          select video_id, hook_type from video_analyses
+          where video_id = videos.id order by created_at desc limit 1
+        ) a on true
       where true
         ${q ? sql`and (title ilike ${pattern} or creator_name ilike ${pattern})` : sql``}
         ${category ? sql`and category = ${category}` : sql``}
         ${type ? sql`and content_type = ${type}` : sql``}
+        ${hook ? sql`and a.hook_type = ${hook}` : sql``}
+        ${analyzed ? sql`and (a.video_id is not null) = ${analyzed === "yes"}` : sql``}
       order by created_at desc`,
     sql<{ category: string }[]>`
       select distinct category from videos where category is not null order by category`,
@@ -50,14 +67,14 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
       <div className="flex min-h-0 flex-1">
         <ListArea>
           {rows.length === 0 ? (
-            q || category || type ? (
+            q || category || type || hook || analyzed ? (
               <EmptyState
                 icon={SearchIcon}
                 title={q ? `Không có video nào khớp “${q}”` : "Không có video nào khớp bộ lọc"}
                 description="Thử từ khác hoặc xóa bộ lọc để xem lại tất cả video."
               >
                 <Link
-                  href={videosHref({ q: "", category: ALL, type: ALL, id })}
+                  href={videosHref({ q: "", category: ALL, type: ALL, hook: ALL, analyzed: ALL, id })}
                   replace
                   scroll={false}
                   className={buttonVariants({ variant: "outline" })}
@@ -87,6 +104,8 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                   )}
                   <TableHead className="text-right">Lượt xem</TableHead>
                   <TableHead className="text-right">Tương tác</TableHead>
+                  {!id && <TableHead>Loại Hook</TableHead>}
+                  <TableHead>Phân tích</TableHead>
                   {!id && (
                     <>
                       <TableHead className="text-right">Ngày lưu</TableHead>
@@ -145,6 +164,10 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                         {formatCompact(v.views)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatPercent(engagementRate(v))}</TableCell>
+                      {!id && <TableCell>{v.hook_type ? HOOK_TYPE_LABELS[v.hook_type] : "—"}</TableCell>}
+                      <TableCell className={v.analyzed ? undefined : "text-muted-foreground"}>
+                        {v.analyzed ? "Rồi" : "Chưa"}
+                      </TableCell>
                       {!id && (
                         <>
                           <TableCell className="text-right tabular-nums">{formatDate(v.created_at)}</TableCell>

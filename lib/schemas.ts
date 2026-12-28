@@ -142,6 +142,63 @@ export const HookInput = z.object({
 });
 export type HookFormValues = z.input<typeof HookInput>;
 
+/** Vai trò của một đoạn trong video. */
+export const SEGMENT_LABELS = {
+  hook: "Hook",
+  problem: "Vấn đề",
+  solution: "Giải pháp",
+  proof: "Bằng chứng",
+  cta: "CTA",
+  other: "Khác",
+} as const;
+export type SegmentLabel = keyof typeof SEGMENT_LABELS;
+
+const second = z.number("Phải là số").min(0, "Tối thiểu 0");
+
+/**
+ * Kết quả phân tích video: vừa là khuôn cho output của Claude, vừa kiểm tra lại trước khi lưu và khi đọc từ DB.
+ * Phần video không có là chuỗi rỗng, để form sửa dùng thẳng được.
+ */
+export const VideoAnalysisSchema = z.object({
+  hook_text: z.string(),
+  hook_type: z.enum(HOOK_TYPES, "Loại Hook không hợp lệ"),
+  segments: z.array(
+    z.object({
+      start_s: second,
+      end_s: second,
+      label: z.enum(Object.keys(SEGMENT_LABELS) as SegmentLabel[], "Vai trò không hợp lệ"),
+      summary: z.string(),
+    }),
+  ),
+  problem: z.string(),
+  solution: z.string(),
+  proof: z.string(),
+  cta: z.string(),
+  selling_angle: z.string(),
+  emotional_trigger: z.string(),
+  editing_style: z.string(),
+  key_takeaway: z.string(),
+});
+export type VideoAnalysis = z.output<typeof VideoAnalysisSchema>;
+
+export const MAX_TRANSCRIPT = 20_000;
+
+export const AnalyzeInput = z.object({
+  video_id: z.uuid("Id video không hợp lệ"),
+  transcript: z
+    .string("Dán lời thoại video trước")
+    .trim()
+    .min(1, "Dán lời thoại video trước")
+    .max(MAX_TRANSCRIPT, "Lời thoại tối đa 20.000 ký tự"),
+});
+
+/** Một lần phân tích được lưu. `ai_model` là model đã thật sự trả lời. */
+export const AnalysisInput = AnalyzeInput.extend({
+  ai_model: z.string().min(1).max(100),
+  analysis: VideoAnalysisSchema,
+});
+export type AnalysisInput = z.input<typeof AnalysisInput>;
+
 const metric = z
   .string()
   .trim()

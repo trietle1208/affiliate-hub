@@ -13,10 +13,11 @@ import { linkKind } from "@/lib/links";
 import type { HookRow } from "@/lib/hooks";
 import { engagementRate } from "@/lib/metrics";
 import { productsOfVideo } from "@/lib/related";
-import { CONTENT_TYPE_LABELS, HOOK_TYPE_LABELS } from "@/lib/schemas";
+import { CONTENT_TYPE_LABELS, HOOK_TYPE_LABELS, VideoAnalysisSchema } from "@/lib/schemas";
 import { formatDateTime, formatDecimal, formatPercent } from "@/lib/utils";
-import { videoName, type VideoRow } from "@/lib/videos";
+import { videoName, type SavedAnalysis, type VideoRow } from "@/lib/videos";
 import { MetricsForm } from "./metrics-form";
+import { VideoAnalysisSection } from "./video-analysis";
 import { VideoPanelActions } from "./video-dialogs";
 import { VideoThumb } from "./video-thumb";
 
@@ -78,11 +79,24 @@ function SavedHooks({ hooks, video }: { hooks: HookRow[]; video: VideoRow }) {
   );
 }
 
+async function analysesOfVideo(id: string): Promise<SavedAnalysis[]> {
+  const rows = await sql<(Omit<SavedAnalysis, "analysis"> & { analysis: unknown })[]>`
+    select id, transcript, ai_model, created_at,
+      result || jsonb_build_object('hook_text', hook_text, 'hook_type', hook_type, 'selling_angle', selling_angle) as analysis,
+      exists (select 1 from hooks where analysis_id = a.id) as hook_saved
+    from video_analyses a where video_id = ${id} order by created_at desc`;
+  // Bản lưu theo khuôn khác thì bỏ qua, không làm hỏng cả bảng
+  return rows.flatMap((r) => {
+    const p = VideoAnalysisSchema.safeParse(r.analysis);
+    return p.success ? [{ ...r, analysis: p.data }] : [];
+  });
+}
+
 /** Nội dung bảng bên phải của /videos?id=… */
 export async function VideoPanel({ id, closeHref }: { id: string; closeHref: string }) {
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
   const valid = z.uuid().safeParse(id).success;
-  const [[v], [latest], products, hooks] = valid
+  const [[v], [latest], products, hooks, analyses] = valid
     ? await Promise.all([
         sql<VideoRow[]>`select * from videos where id = ${id}`,
         sql<MetricsRow[]>`
@@ -91,8 +105,9 @@ export async function VideoPanel({ id, closeHref }: { id: string; closeHref: str
           from video_latest_metrics where video_id = ${id}`,
         productsOfVideo(id),
         sql<HookRow[]>`select * from hooks where video_id = ${id} order by created_at desc`,
+        analysesOfVideo(id),
       ])
-    : [[], [], [], []];
+    : [[], [], [], [], []];
 
   if (!v) {
     return (
@@ -140,6 +155,9 @@ export async function VideoPanel({ id, closeHref }: { id: string; closeHref: str
         </div>
       }
     >
+      <PanelSection title="Phân tích">
+        <VideoAnalysisSection key={v.id} video={{ id: v.id, category: v.category }} analyses={analyses} />
+      </PanelSection>
       <PanelSection title="Số liệu">
         <Metrics latest={latest} />
         <MetricsForm key={v.id} id={v.id} />

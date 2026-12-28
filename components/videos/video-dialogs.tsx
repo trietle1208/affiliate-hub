@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { videoName, type VideoRow } from "@/lib/videos";
+import { clearAnalysis } from "./analysis-store";
 import { VideoForm } from "./video-form";
 
 type DialogProps = { video: VideoRow; open: boolean; onOpenChange: (open: boolean) => void };
@@ -69,6 +70,7 @@ function DeleteDialog({ video, open, onOpenChange, onDeleted }: DialogProps & { 
         const r = await deleteVideo(video.id);
         if (!r.ok) return void toast.error(r.message);
         videoNotes.discard(video.id);
+        clearAnalysis(video.id);
         toast.success(`Đã xóa "${name}"`);
         onOpenChange(false);
         onDeleted?.();

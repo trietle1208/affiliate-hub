@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { AiSettings, CriterionInput, HookInput, parseInlineField, ProductInput } from "./schemas";
+import { AiSettings, AnalyzeInput, CriterionInput, HookInput, parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
   const r = ProductInput.safeParse(input);
   return r.success ? null : r.error.issues.find((i) => i.path[0] === field)?.message;
 };
+
+describe("AnalyzeInput", () => {
+  it("cần lời thoại, tối đa 20.000 ký tự", () => {
+    const ok = (transcript: string) => AnalyzeInput.safeParse({ video_id: crypto.randomUUID(), transcript }).success;
+    expect(ok("  ")).toBe(false);
+    expect(ok("a".repeat(20_000))).toBe(true);
+    expect(ok("a".repeat(20_001))).toBe(false);
+  });
+});
 
 describe("ProductInput", () => {
   it("Quick Add chỉ cần tên; ô trống thành null, status mặc định new", () => {

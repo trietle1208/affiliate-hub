@@ -16,14 +16,19 @@ function refresh() {
   revalidatePath("/videos");
 }
 
-/** `videoId` là video nguồn, null khi thêm thẳng ở trang Hook. */
-export async function createHook(input: HookFormValues, videoId: string | null = null): Promise<ActionResult> {
+/** `videoId` là video nguồn, null khi thêm thẳng ở trang Hook. `analysisId` là lần phân tích đã tìm ra Hook. */
+export async function createHook(
+  input: HookFormValues,
+  videoId: string | null = null,
+  analysisId: string | null = null,
+): Promise<ActionResult> {
   const videoOk = Id.nullable().safeParse(videoId);
-  if (!videoOk.success) return INVALID;
+  const analysisOk = Id.nullable().safeParse(analysisId);
+  if (!videoOk.success || !analysisOk.success) return INVALID;
   const p = HookInput.safeParse(input);
   if (!p.success) return { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(p.error) };
   try {
-    await sql`insert into hooks ${sql({ ...p.data, video_id: videoOk.data })}`;
+    await sql`insert into hooks ${sql({ ...p.data, video_id: videoOk.data, analysis_id: analysisOk.data })}`;
   } catch (e) {
     if (isMissingReference(e)) return { ok: false, message: "Video này đã bị xóa" };
     throw e;
