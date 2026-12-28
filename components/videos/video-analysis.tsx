@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { createHook } from "@/app/hooks/actions";
+import { AiRunControls } from "@/components/ai-draft";
 import { textareaClass } from "@/components/products/product-form";
 import { Info } from "@/components/side-panel";
 import { Badge } from "@/components/ui/badge";
@@ -95,7 +96,6 @@ export function VideoAnalysisSection({ video, analyses }: { video: Video; analys
   const [selected, setSelected] = useState<string | null>(null);
   const saved = analyses.find((a) => a.id === selected) ?? analyses[0];
   const transcript = draft?.transcript ?? analyses[0]?.transcript ?? "";
-  const running = !!draft?.run;
   const result = draft?.result;
   const again = !!result || analyses.length > 0;
   const items = Object.fromEntries(analyses.map((a) => [a.id, formatDateTime(a.created_at)]));
@@ -112,32 +112,17 @@ export function VideoAnalysisSection({ video, analyses }: { video: Video; analys
           className={cn(textareaClass, "max-h-60 min-h-32")}
         />
       </div>
-      <div className="flex items-center gap-2">
-        <Button
-          variant={again ? "outline" : "default"}
-          disabled={running || !transcript.trim()}
-          onClick={() => void runAnalysis(id, transcript)}
-        >
-          {running && <Loader2Icon className="animate-spin" aria-hidden />}
-          {running ? "Đang phân tích" : again ? "Phân tích lại" : "Phân tích"}
-        </Button>
-        {running && (
-          <Button variant="ghost" onClick={() => cancelAnalysis(id)}>
-            Hủy
-          </Button>
-        )}
-        <p role="status" className="min-w-0 text-xs text-muted-foreground">
-          {running && "Claude đang đọc lời thoại, có thể mất khoảng một phút."}
-        </p>
-      </div>
-      {draft?.error && !running && (
-        <div role="alert" className="flex items-center gap-2 rounded-md bg-tone-danger-bg px-3 py-2 text-tone-danger-fg">
-          <p className="min-w-0 flex-1 break-words">{draft.error}. Lời thoại đã dán vẫn được giữ.</p>
-          <Button variant="outline" size="sm" onClick={() => void runAnalysis(id, transcript)}>
-            Thử lại
-          </Button>
-        </div>
-      )}
+      <AiRunControls
+        draft={draft}
+        label={again ? "Phân tích lại" : "Phân tích"}
+        runningLabel="Đang phân tích"
+        status="Claude đang đọc lời thoại"
+        kept="Lời thoại đã dán vẫn được giữ."
+        primary={!again}
+        disabled={!transcript.trim()}
+        onRun={() => void runAnalysis(id, transcript)}
+        onCancel={() => cancelAnalysis(id)}
+      />
       {result ? (
         <AnalysisForm
           key={result.at}

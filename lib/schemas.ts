@@ -231,6 +231,8 @@ export const ContentBriefSchema = z.object({
 });
 export type ContentBrief = z.output<typeof ContentBriefSchema>;
 
+export const BriefInput = z.object({ idea_id: z.uuid("Id ý tưởng không hợp lệ") });
+
 const metric = z
   .string()
   .trim()

@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Loader2Icon, PlusIcon, XIcon } from "lucide-react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { saveBrief } from "@/app/ideas/actions";
+import { AiRunControls } from "@/components/ai-draft";
 import { textareaClass } from "@/components/products/product-form";
 import { useSaveForm } from "@/components/save-form";
 import { Button } from "@/components/ui/button";
@@ -12,19 +13,10 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/videos/analysis-form";
 import { ContentBriefSchema, fieldRule, SEGMENT_LABELS, type ContentBrief, type SegmentLabel } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
+import { cancelBrief, editBrief, finishSavedBrief, useBriefDraft, writeBrief } from "./brief-store";
 
 const EMPTY: ContentBrief = { target_audience: "", selling_angle: "", hook_direction: "", structure: [], cta: "" };
 const ROLES = Object.keys(SEGMENT_LABELS) as SegmentLabel[];
-
-// Nằm ngoài React: rời trang rồi quay lại thì phần chưa bấm Lưu Brief vẫn còn.
-const drafts = new Map<string, ContentBrief>();
-export const dropBriefDraft = (id: string) => void drafts.delete(id);
-
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeunload", (e) => {
-    if (drafts.size > 0) e.preventDefault();
-  });
-}
 
 const seconds = {
   valueAsNumber: true,
@@ -37,21 +29,70 @@ const TEXTS = [
   ["hook_direction", "Hướng Hook", "Gây tò mò bằng kích thước"],
 ] as const;
 
-/** `primary`: Lưu Brief là nút chính của trang, khi ý tưởng đang ở bước tạo Brief. */
-export function BriefForm({ id, saved, primary }: { id: string; saved: ContentBrief | null; primary: boolean }) {
+/**
+ * Claude viết nháp hoặc nhập tay, sửa rồi Lưu Brief.
+ * `primary`: tab này giữ nút chính của trang, khi ý tưởng đang ở bước tạo Brief. `notice`: nhắc khi thiếu chất liệu.
+ */
+export function BriefTab({
+  id,
+  saved,
+  primary,
+  notice,
+}: {
+  id: string;
+  saved: ContentBrief | null;
+  primary: boolean;
+  notice: string | null;
+}) {
+  const draft = useBriefDraft(id);
+  const current = draft?.brief ?? saved;
+  return (
+    <div className="grid max-w-[720px] gap-4 px-6 py-4">
+      {notice && <p className="rounded-md bg-tone-info-bg px-3 py-2 text-tone-info-fg">{notice}</p>}
+      <AiRunControls
+        draft={draft}
+        label={current ? "Viết lại nháp" : "Viết nháp"}
+        runningLabel="Đang viết nháp"
+        status="Claude đang viết Brief"
+        kept="Nội dung đang có vẫn được giữ."
+        primary={primary && !current}
+        onRun={() => void writeBrief(id, saved)}
+        onCancel={() => cancelBrief(id)}
+      />
+      <BriefForm key={draft?.at} id={id} initial={current ?? EMPTY} primary={primary && !!current} />
+    </div>
+  );
+}
+
+function BriefForm({ id, initial, primary }: { id: string; initial: ContentBrief; primary: boolean }) {
   const uid = useId();
-  const [initial] = useState(() => drafts.get(id) ?? saved ?? EMPTY);
+  const [defaultValues] = useState(initial);
   const {
     register,
     control,
     handleSubmit,
     setError,
     getValues,
-    reset,
-    formState: { errors, isSubmitting, isDirty },
-  } = useForm<ContentBrief>({ defaultValues: initial });
+    subscribe,
+    formState: { errors, isSubmitting },
+  } = useForm<ContentBrief>({ defaultValues });
   const { fields, append, remove } = useFieldArray({ control, name: "structure" });
   const save = useSaveForm({ handleSubmit, setError }, { action: (v) => saveBrief(id, v), saved: "Đã lưu Brief" });
+
+  // Giữ mọi thay đổi ngay khi gõ, kể cả thêm và xóa phần: bản nháp của Claude có thể về giữa chừng.
+  useEffect(() => {
+    let last = JSON.stringify(getValues());
+    return subscribe({
+      formState: { values: true },
+      callback: () => {
+        // Rời ô nhập cũng gọi vào đây dù không sửa gì
+        const now = JSON.stringify(getValues());
+        if (now === last) return;
+        last = now;
+        editBrief(id, getValues());
+      },
+    });
+  }, [id, getValues, subscribe]);
 
   const text = (name: (typeof TEXTS)[number][0] | "cta", label: string, placeholder: string) => (
     <Field key={name} data-invalid={!!errors[name]}>
@@ -68,17 +109,7 @@ export function BriefForm({ id, saved, primary }: { id: string; saved: ContentBr
   );
 
   return (
-    <form
-      onSubmit={save(() => {
-        dropBriefDraft(id);
-        reset(getValues());
-      })}
-      onBlur={() => {
-        if (isDirty) drafts.set(id, structuredClone(getValues()));
-      }}
-      noValidate
-      className="grid max-w-[720px] gap-4 px-6 py-4"
-    >
+    <form onSubmit={save(() => finishSavedBrief(id))} noValidate className="grid gap-4">
       {TEXTS.map(([name, label, placeholder]) => text(name, label, placeholder))}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-xs font-medium text-muted-foreground">Cấu trúc</legend>

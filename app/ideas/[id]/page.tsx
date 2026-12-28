@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { z } from "zod";
 import { renameIdea } from "@/app/ideas/actions";
-import { BriefForm } from "@/components/ideas/brief-form";
+import { BriefTab } from "@/components/ideas/brief-form";
 import { WorkspaceActions } from "@/components/ideas/idea-actions";
 import { StageBar } from "@/components/ideas/stage-bar";
 import { WorkspaceNextStep, WorkspaceTabs } from "@/components/ideas/workspace-tabs";
@@ -135,10 +135,15 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
         </aside>
         <WorkspaceTabs
           brief={
-            <BriefForm
+            <BriefTab
               id={id}
               saved={ContentBriefSchema.safeParse(brief).data ?? null}
               primary={!row.dropped && nextStep(row)?.to === "brief"}
+              notice={
+                analyses.length > 0
+                  ? null
+                  : `Chưa có video tham khảo nào đã phân tích. Brief chỉ dựa trên ${product.length > 0 ? "thông tin sản phẩm" : "tên ý tưởng và ghi chú"}.`
+              }
             />
           }
         />

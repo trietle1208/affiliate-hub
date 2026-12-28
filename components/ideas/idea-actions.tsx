@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { moveResult, nextStep, STAGE_LABELS, type IdeaRow } from "@/lib/ideas";
 import { fieldRule, IDEA_STAGES, PostedInput, type IdeaStage, type PostedFormValues } from "@/lib/schemas";
-import { dropBriefDraft } from "./brief-form";
+import { dropBriefDraft } from "./brief-store";
 
 function PostedForm({ idea, onClose }: { idea: IdeaRow; onClose: () => void }) {
   const uid = useId();
