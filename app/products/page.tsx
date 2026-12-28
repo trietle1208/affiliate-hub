@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { sql } from "@/lib/db";
 import { toFormValues, type ProductRow } from "@/lib/products";
 import { PRODUCT_STATUSES } from "@/lib/schemas";
-import { cn, formatDate, formatDecimal, formatVND } from "@/lib/utils";
+import { cn, formatDate, formatDecimal, formatVND, likePattern } from "@/lib/utils";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
@@ -78,8 +78,7 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
   const sort = PRODUCT_SORTS.find((s) => s === one(sp.sort)) ?? "updated";
   const id = one(sp.id) || null;
   const view: ProductsView = { q, status: status ?? ALL, category: category ?? ALL, sort, id };
-  // Escape ký tự đặc biệt của LIKE để "100%" tìm đúng chuỗi đó.
-  const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const pattern = likePattern(q);
 
   const [rows, categories] = await Promise.all([
     sql<ProductRow[]>`

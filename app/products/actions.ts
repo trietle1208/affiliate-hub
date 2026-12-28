@@ -14,6 +14,12 @@ export type ActionResult =
 
 const Id = z.uuid("Id sản phẩm không hợp lệ");
 
+/** Bảng của video cũng hiện tên, giá của sản phẩm liên quan. */
+function refresh() {
+  revalidatePath("/products", "layout");
+  revalidatePath("/videos");
+}
+
 function parse(input: unknown): { data: z.output<typeof ProductInput> } | { fail: ActionResult } {
   const r = ProductInput.safeParse(input);
   if (r.success) return { data: r.data };
@@ -24,7 +30,7 @@ export async function createProduct(input: ProductFormValues): Promise<ActionRes
   const p = parse(input);
   if ("fail" in p) return p.fail;
   const [{ id }] = await sql<{ id: string }[]>`insert into products ${sql(p.data)} returning id`;
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true, id };
 }
 
@@ -35,7 +41,7 @@ export async function updateProduct(id: string, input: ProductFormValues): Promi
   if ("fail" in p) return p.fail;
   const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -43,7 +49,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
   if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
   await sql`delete from products where id = ${idOk.data}`;
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -55,7 +61,7 @@ export async function updateProductField(id: string, field: InlineField, value: 
   if (!p.ok) return p;
   const r = await sql`update products set ${sql(p.data)} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -65,7 +71,7 @@ export async function saveProductNotes(id: string, notes: string): Promise<Actio
   if (!idOk.success || !notesOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
   const r = await sql`update products set notes = ${notesOk.data} where id = ${idOk.data}`;
   if (r.count === 0) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }
 
@@ -93,6 +99,6 @@ export async function saveProductScore(id: string, ratings: Ratings): Promise<Ac
     return true;
   });
   if (!found) return { ok: false, message: "Không tìm thấy sản phẩm" };
-  revalidatePath("/products", "layout");
+  refresh();
   return { ok: true };
 }

@@ -1,16 +1,35 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import postgres from "postgres";
 import { z } from "zod";
 import type { ActionResult } from "@/app/products/actions";
 import { sql } from "@/lib/db";
 import { linkKind, type LinkKind } from "@/lib/links";
-import { fieldErrors, ImageInput, LinkInput, VideoDetails, type VideoFormValues } from "@/lib/schemas";
+import { RELATED_KINDS, searchRelated, type RelatedItem, type RelatedKind } from "@/lib/related";
+import {
+  fieldErrors,
+  ImageInput,
+  LinkInput,
+  MetricsInput,
+  VideoDetails,
+  type MetricsFormValues,
+  type VideoFormValues,
+} from "@/lib/schemas";
 import { creatorFromUrl, downloadThumbnail, fetchOEmbed, normalizeTikTokUrl, resolveShortLink } from "@/lib/tiktok";
 import { deleteUpload, imageExt, saveUpload } from "@/lib/uploads";
 import { videoName } from "@/lib/videos";
 
 const Id = z.uuid("Id video không hợp lệ");
+
+/** Bảng của sản phẩm cũng hiện tên, lượt xem của video liên quan. */
+function refresh() {
+  revalidatePath("/videos");
+  revalidatePath("/products", "layout");
+}
+
+/** Bản ghi được trỏ tới đã bị xóa (ở tab khác) trong lúc đang mở. */
+const isMissingReference = (e: unknown) => e instanceof postgres.PostgresError && e.code === "23503";
 
 export type LinkInfo = {
   url: string;
@@ -99,7 +118,7 @@ export async function createVideo(
       await deleteUpload(thumbnail_path);
       return duplicate;
     }
-    revalidatePath("/videos");
+    refresh();
     return { ok: true, id: row.id };
   } catch (e) {
     await deleteUpload(thumbnail_path);
@@ -135,7 +154,7 @@ export async function updateVideo(
     return { ok: false, message: "Không tìm thấy video" };
   }
   if (stored.name) await deleteUpload(old.thumbnail_path);
-  revalidatePath("/videos");
+  refresh();
   return { ok: true };
 }
 
@@ -145,6 +164,63 @@ export async function deleteVideo(id: string): Promise<ActionResult> {
   const [row] = await sql<{ thumbnail_path: string | null }[]>`
     delete from videos where id = ${idOk.data} returning thumbnail_path`;
   if (row) await deleteUpload(row.thumbnail_path);
-  revalidatePath("/videos");
+  refresh();
+  return { ok: true };
+}
+
+export async function saveVideoNotes(id: string, notes: string): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  const notesOk = VideoDetails.shape.notes.safeParse(notes);
+  if (!idOk.success || !notesOk.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
+  const r = await sql`update videos set notes = ${notesOk.data} where id = ${idOk.data}`;
+  if (r.count === 0) return { ok: false, message: "Không tìm thấy video" };
+  refresh();
+  return { ok: true };
+}
+
+/** Mỗi lần nhập là một snapshot mới, không sửa số cũ. */
+export async function addVideoMetrics(id: string, input: MetricsFormValues): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
+  const p = MetricsInput.safeParse(input);
+  if (!p.success) return { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(p.error) };
+  try {
+    await sql`insert into video_metrics ${sql({ ...p.data, video_id: idOk.data })}`;
+  } catch (e) {
+    if (isMissingReference(e)) return { ok: false, message: "Không tìm thấy video" };
+    throw e;
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Tìm sản phẩm hoặc video để liên kết. */
+export async function findRelated(kind: RelatedKind, q: string): Promise<RelatedItem[]> {
+  const kindOk = z.enum(RELATED_KINDS).safeParse(kind);
+  const qOk = z.string().trim().min(1).max(200).safeParse(q);
+  return kindOk.success && qOk.success ? searchRelated(kindOk.data, qOk.data) : [];
+}
+
+const Link = z.object({ product_id: z.uuid(), video_id: z.uuid() });
+type Link = z.infer<typeof Link>;
+
+export async function linkProductVideo(link: Link): Promise<ActionResult> {
+  const p = Link.safeParse(link);
+  if (!p.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
+  try {
+    const r = await sql`insert into product_videos ${sql(p.data)} on conflict do nothing`;
+    refresh(); // trùng là do đã liên kết ở tab khác: cũng cần hiện lại danh sách
+    return r.count ? { ok: true } : { ok: false, message: "Sản phẩm và video này đã được liên kết rồi" };
+  } catch (e) {
+    if (isMissingReference(e)) return { ok: false, message: "Sản phẩm hoặc video này đã bị xóa" };
+    throw e;
+  }
+}
+
+export async function unlinkProductVideo(link: Link): Promise<ActionResult> {
+  const p = Link.safeParse(link);
+  if (!p.success) return { ok: false, message: "Dữ liệu không hợp lệ" };
+  await sql`delete from product_videos where product_id = ${p.data.product_id} and video_id = ${p.data.video_id}`;
+  refresh();
   return { ok: true };
 }

@@ -3,15 +3,31 @@
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { productNotes } from "./notes";
+import { productNotes, videoNotes } from "./notes";
 import { textareaClass } from "./product-form";
 
+const KINDS = {
+  product: { notes: productNotes, placeholder: "Ưu nhược điểm, ý tưởng video, lưu ý khi thử…" },
+  video: { notes: videoNotes, placeholder: "Điểm hay, cách quay, điều muốn làm theo…" },
+};
+
 /** Ghi chú tự lưu: ngừng gõ một lúc hoặc rời ô nhập là lưu. */
-export function NotesForm({ id, name, initial }: { id: string; name: string; initial: string }) {
+export function NotesForm({
+  kind,
+  id,
+  name,
+  initial,
+}: {
+  kind: keyof typeof KINDS;
+  id: string;
+  name: string;
+  initial: string;
+}) {
+  const { notes, placeholder } = KINDS[kind];
   const uid = useId();
   const draft = useSyncExternalStore(
-    useCallback((notify) => productNotes.subscribe(id, notify), [id]),
-    () => productNotes.get(id),
+    useCallback((notify) => notes.subscribe(id, notify), [notes, id]),
+    () => notes.get(id),
     () => undefined,
   );
   const failed = draft?.status === "error";
@@ -24,9 +40,9 @@ export function NotesForm({ id, name, initial }: { id: string; name: string; ini
       <textarea
         id={uid}
         value={draft?.text ?? initial}
-        onChange={(e) => productNotes.edit(id, e.target.value, name)}
-        onBlur={() => void productNotes.flush(id)}
-        placeholder="Ưu nhược điểm, ý tưởng video, lưu ý khi thử…"
+        onChange={(e) => notes.edit(id, e.target.value, name)}
+        onBlur={() => void notes.flush(id)}
+        placeholder={placeholder}
         aria-invalid={failed}
         aria-describedby={`${uid}-status`}
         className={`${textareaClass} min-h-32`}
@@ -49,7 +65,7 @@ export function NotesForm({ id, name, initial }: { id: string; name: string; ini
         {failed && (
           <>
             <span className="flex-1 text-tone-danger-fg">Chưa lưu được: {draft.error}. Chữ đã gõ vẫn được giữ.</span>
-            <Button variant="outline" size="sm" onClick={() => void productNotes.flush(id)}>
+            <Button variant="outline" size="sm" onClick={() => void notes.flush(id)}>
               Thử lại
             </Button>
           </>

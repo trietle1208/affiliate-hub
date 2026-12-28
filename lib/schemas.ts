@@ -28,10 +28,11 @@ const optNum = (min: number, max: number, { int = false, parse = parseDecimal } 
 // Giá tối đa 10 tỷ để giá × % hoa hồng không tràn numeric(14,2) của cột estimated_commission.
 const MAX_PRICE = 10_000_000_000;
 
-// Giá gõ kiểu "189.000" là 189 nghìn; Number() sẽ hiểu thành 189.
-const optPrice = optNum(0, MAX_PRICE, {
-  parse: (v) => (/^\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, "")) : parseDecimal(v)),
-});
+// Số gõ kiểu "189.000" là 189 nghìn; Number() sẽ hiểu thành 189.
+const parseGrouped = (v: string) =>
+  /^\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, "")) : parseDecimal(v);
+
+const optPrice = optNum(0, MAX_PRICE, { parse: parseGrouped });
 
 export const ProductInput = z.object({
   name: z.string().trim().min(1, "Nhập tên sản phẩm"),
@@ -106,6 +107,23 @@ export const VideoDetails = z.object({
   notes: optText,
 });
 export type VideoFormValues = z.input<typeof VideoDetails>;
+
+const metric = z
+  .string()
+  .trim()
+  .min(1, "Nhập số, không có thì ghi 0")
+  .transform(parseGrouped)
+  .pipe(z.number("Phải là số, ví dụ 28.900").int("Phải là số nguyên").min(0, "Tối thiểu 0"));
+
+/** Một lần nhập số liệu video. Lượt lưu không phải video nào cũng hiện nên được để trống. */
+export const MetricsInput = z.object({
+  views: metric,
+  likes: metric,
+  comments: metric,
+  shares: metric,
+  saves: optNum(0, Number.MAX_SAFE_INTEGER, { int: true, parse: parseGrouped }),
+});
+export type MetricsFormValues = z.input<typeof MetricsInput>;
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 

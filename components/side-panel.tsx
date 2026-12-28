@@ -52,8 +52,12 @@ export function SidePanel({
             aria-label="Đóng bảng bên phải"
             title="Đóng (Esc)"
             className={buttonVariants({ variant: "ghost", size: "icon" })}
-            onClick={() =>
-              document.querySelector<HTMLElement>("[data-row-link][aria-current]")?.focus({ preventScroll: true })
+            onClick={(e) =>
+              // Chỉ tìm trong danh sách cạnh bảng: Next giữ trang vừa rời đi ở dạng ẩn, cũng có dòng đang mở.
+              e.currentTarget
+                .closest("aside")
+                ?.parentElement?.querySelector<HTMLElement>("[data-row-link][aria-current]")
+                ?.focus({ preventScroll: true })
             }
           >
             <XIcon aria-hidden />
@@ -99,5 +103,17 @@ export function PanelSection({
         {open && children}
       </div>
     </section>
+  );
+}
+
+/** Một ô nhãn và giá trị trong <dl> của bảng bên phải. */
+export function Info({ label, children, strong = false }: { label: string; children: ReactNode; strong?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className={cn("break-words tabular-nums", strong && "flex min-h-7 items-center text-lg font-semibold")}>
+        {children}
+      </dd>
+    </div>
   );
 }

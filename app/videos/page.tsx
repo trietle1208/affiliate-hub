@@ -1,22 +1,23 @@
 import Link from "next/link";
 import { cache, Suspense } from "react";
-import { PencilIcon, SearchIcon, VideoIcon } from "lucide-react";
-import { z } from "zod";
+import { SearchIcon, VideoIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ListArea } from "@/components/list-area";
 import { PageHeader } from "@/components/page-header";
 import { ALL } from "@/components/products/meta";
-import { ProductsSkeleton } from "@/components/products/products-skeleton";
+import { ProductPanelSkeleton, ProductsSkeleton } from "@/components/products/products-skeleton";
 import { AddVideoButton } from "@/components/quick-add";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { videosHref, type VideosView } from "@/components/videos/meta";
-import { DeleteVideoButton, VideoDialog } from "@/components/videos/video-dialogs";
+import { VideoRowActions } from "@/components/videos/video-dialogs";
+import { VideoPanel } from "@/components/videos/video-panel";
 import { VideoThumb } from "@/components/videos/video-thumb";
 import { VideosToolbar } from "@/components/videos/videos-toolbar";
 import { sql } from "@/lib/db";
+import { engagementRate, type VideoCounts } from "@/lib/metrics";
 import { CONTENT_TYPE_LABELS, CONTENT_TYPES } from "@/lib/schemas";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatCompact, formatDate, formatDecimal, formatPercent, likePattern } from "@/lib/utils";
 import { videoName, type VideoRow } from "@/lib/videos";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -28,11 +29,12 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
   const type = CONTENT_TYPES.find((t) => t === one(sp.type)) ?? null;
   const id = one(sp.id) || null;
   const view: VideosView = { q, category: category ?? ALL, type: type ?? ALL, id };
-  const pattern = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const pattern = likePattern(q);
 
-  const [rows, categories, opened] = await Promise.all([
-    sql<VideoRow[]>`
-      select * from videos
+  const [rows, categories] = await Promise.all([
+    sql<(VideoRow & VideoCounts)[]>`
+      select videos.*, m.views::float8, m.likes::float8, m.comments::float8, m.shares::float8
+      from videos left join video_latest_metrics m on m.video_id = videos.id
       where true
         ${q ? sql`and (title ilike ${pattern} or creator_name ilike ${pattern})` : sql``}
         ${category ? sql`and category = ${category}` : sql``}
@@ -40,8 +42,6 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
       order by created_at desc`,
     sql<{ category: string }[]>`
       select distinct category from videos where category is not null order by category`,
-    // Video đang mở có thể nằm ngoài bộ lọc. Id không phải uuid sẽ làm Postgres báo lỗi cú pháp.
-    z.uuid().safeParse(id).success ? sql<VideoRow[]>`select * from videos where id = ${id}` : [],
   ]);
 
   return (
@@ -57,7 +57,7 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                 description="Thử từ khác hoặc xóa bộ lọc để xem lại tất cả video."
               >
                 <Link
-                  href={videosHref({ q: "", category: ALL, type: ALL, id: null })}
+                  href={videosHref({ q: "", category: ALL, type: ALL, id })}
                   replace
                   scroll={false}
                   className={buttonVariants({ variant: "outline" })}
@@ -79,19 +79,28 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Video</TableHead>
-                  <TableHead>Loại nội dung</TableHead>
-                  <TableHead>Danh mục</TableHead>
-                  <TableHead className="text-right">Ngày lưu</TableHead>
-                  <TableHead>
-                    <span className="sr-only">Thao tác</span>
-                  </TableHead>
+                  {!id && (
+                    <>
+                      <TableHead>Loại nội dung</TableHead>
+                      <TableHead>Danh mục</TableHead>
+                    </>
+                  )}
+                  <TableHead className="text-right">Lượt xem</TableHead>
+                  <TableHead className="text-right">Tương tác</TableHead>
+                  {!id && (
+                    <>
+                      <TableHead className="text-right">Ngày lưu</TableHead>
+                      <TableHead>
+                        <span className="sr-only">Thao tác</span>
+                      </TableHead>
+                    </>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((v) => {
                   const name = videoName(v);
                   const open = v.id === id;
-                  const href = videosHref({ ...view, id: v.id });
                   return (
                     <TableRow
                       key={v.id}
@@ -104,8 +113,10 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                         <div className="flex items-center gap-2.5">
                           <VideoThumb path={v.thumbnail_path} />
                           <p className="min-w-0 truncate" title={v.title ?? undefined}>
+                            {/* Đang mở bảng mà chọn dòng khác thì thay URL, để nút Back đóng bảng chứ không lùi từng video */}
                             <Link
-                              href={href}
+                              href={videosHref({ ...view, id: v.id })}
+                              replace={id !== null}
                               scroll={false}
                               data-row-link
                               aria-current={open || undefined}
@@ -119,25 +130,29 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                           </p>
                         </div>
                       </TableCell>
-                      <TableCell>{v.content_type ? CONTENT_TYPE_LABELS[v.content_type] : "—"}</TableCell>
-                      <TableCell>
-                        <span className="block max-w-40 truncate">{v.category ?? "—"}</span>
+                      {!id && (
+                        <>
+                          <TableCell>{v.content_type ? CONTENT_TYPE_LABELS[v.content_type] : "—"}</TableCell>
+                          <TableCell>
+                            <span className="block max-w-40 truncate">{v.category ?? "—"}</span>
+                          </TableCell>
+                        </>
+                      )}
+                      <TableCell
+                        className="text-right tabular-nums"
+                        title={v.views === null ? undefined : formatDecimal(v.views)}
+                      >
+                        {formatCompact(v.views)}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{formatDate(v.created_at)}</TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <Link
-                            href={href}
-                            scroll={false}
-                            aria-label={`Sửa ${name}`}
-                            title="Sửa"
-                            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-                          >
-                            <PencilIcon aria-hidden />
-                          </Link>
-                          <DeleteVideoButton video={v} />
-                        </div>
-                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{formatPercent(engagementRate(v))}</TableCell>
+                      {!id && (
+                        <>
+                          <TableCell className="text-right tabular-nums">{formatDate(v.created_at)}</TableCell>
+                          <TableCell>
+                            <VideoRowActions video={v} />
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                   );
                 })}
@@ -145,8 +160,12 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
             </Table>
           )}
         </ListArea>
+        {id && (
+          <Suspense fallback={<ProductPanelSkeleton label="Đang tải video" />}>
+            <VideoPanel id={id} closeHref={videosHref({ ...view, id: null })} />
+          </Suspense>
+        )}
       </div>
-      <VideoDialog open={id !== null} video={opened[0] ?? null} closeHref={videosHref({ ...view, id: null })} />
     </>
   );
 }
@@ -161,13 +180,15 @@ async function VideoCount() {
   return await countVideos();
 }
 
-// Danh sách trống đã có nút chính riêng, nút ở đầu trang chuyển sang kiểu viền.
-async function HeaderAddButton() {
-  return <AddVideoButton variant={(await countVideos()) === 0 ? "outline" : "default"} />;
+// Bảng bên phải đang mở hoặc danh sách trống thì nút ở đầu trang chuyển sang kiểu viền.
+async function HeaderAddButton({ searchParams }: Pick<PageProps<"/videos">, "searchParams">) {
+  const [sp, count] = await Promise.all([searchParams, countVideos()]);
+  return <AddVideoButton variant={one(sp.id) || count === 0 ? "outline" : "default"} />;
 }
 
 export default function VideosPage(props: PageProps<"/videos">) {
   return (
+    // Cao đúng một màn hình: danh sách và bảng bên phải cuộn riêng
     <div className="flex h-screen flex-col">
       <PageHeader
         title="Video"
@@ -178,7 +199,7 @@ export default function VideosPage(props: PageProps<"/videos">) {
         }
       >
         <Suspense>
-          <HeaderAddButton />
+          <HeaderAddButton searchParams={props.searchParams} />
         </Suspense>
       </PageHeader>
       <Suspense fallback={<ProductsSkeleton label="Đang tải video" />}>
