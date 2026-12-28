@@ -138,18 +138,15 @@ function QuickAdd({ onClose, onSaveMore }: { onClose: () => void; onSaveMore: ()
       )}
       {ready && kind === "video" && (
         <>
-          {info?.thumbnail_url && (
-            // eslint-disable-next-line @next/next/no-img-element -- ảnh xem trước từ TikTok, lưu xong mới có bản local
-            <img src={info.thumbnail_url} alt="" referrerPolicy="no-referrer" className="h-24 rounded-sm object-cover" />
-          )}
           {!info?.title && (
-            <p className="text-xs text-muted-foreground">Không lấy được tiêu đề và ảnh từ TikTok. Bạn nhập tay bên dưới.</p>
+            <p className="text-xs text-muted-foreground">Không lấy được tiêu đề và ảnh từ TikTok. Bạn dán ảnh và nhập tay bên dưới.</p>
           )}
           <VideoForm
             key={url}
             defaultValues={{ title: info?.title ?? "", creator_name: info?.creator_name ?? "" }}
+            thumbnail={info?.thumbnail_url ?? null}
             submitLabel="Lưu video"
-            action={(values) => createVideo(url, values)}
+            action={(values, image) => createVideo(url, values, image)}
             onClose={onClose}
             onSaveMore={onSaveMore}
           />

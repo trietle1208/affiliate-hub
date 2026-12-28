@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { detectInput } from "./links";
 import { creatorFromUrl, downloadThumbnail, fetchOEmbed, normalizeTikTokUrl, resolveShortLink } from "./tiktok";
-import { UPLOAD_NAME } from "./uploads";
+import { ImageInput } from "./schemas";
+import { imageExt, UPLOAD_NAME } from "./uploads";
 
 const { saveUpload } = vi.hoisted(() => ({ saveUpload: vi.fn() }));
 vi.mock("./uploads", async (original) => ({ ...(await original<typeof import("./uploads")>()), saveUpload }));
@@ -129,6 +130,22 @@ it("UPLOAD_NAME chặn đường dẫn ra ngoài thư mục ảnh", () => {
   expect(UPLOAD_NAME.test("0b9c1d2e-aaaa-4bbb-8ccc-1234567890ab.jpg")).toBe(true);
   for (const bad of ["../.env.local", "..%2F.env.local", "a/b.jpg", "a.svg", "a.jpg\n", ".jpg"])
     expect(UPLOAD_NAME.test(bad)).toBe(false);
+});
+
+it("imageExt nhận ảnh theo nội dung, không theo tên hay kiểu khai báo", () => {
+  const bytes = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
+  expect(imageExt(bytes("\xff\xd8\xff\xe0abcdefgh"))).toBe("jpg");
+  expect(imageExt(bytes("\x89PNG\r\n\x1a\nabcd"))).toBe("png");
+  expect(imageExt(bytes("RIFF1234WEBPVP8 "))).toBe("webp");
+  for (const bad of ["", "<svg xmlns=", "GIF89a", "RIFF1234WAVEfmt "]) expect(imageExt(bytes(bad))).toBeNull();
+});
+
+it("ImageInput chỉ nhận JPG, PNG, WebP tối đa 5 MB", () => {
+  const file = (type: string, size = 10) => new File([new Uint8Array(size)], "a", { type });
+  expect(ImageInput.safeParse(file("image/png", 5 * 1024 * 1024)).success).toBe(true);
+  expect(ImageInput.safeParse(file("image/png", 5 * 1024 * 1024 + 1)).error?.issues[0].message).toBe("Ảnh tối đa 5 MB");
+  expect(ImageInput.safeParse(file("image/gif")).success).toBe(false);
+  expect(ImageInput.safeParse("a.png").success).toBe(false);
 });
 
 it("creatorFromUrl lấy @ten từ link", () => {

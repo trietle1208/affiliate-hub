@@ -48,24 +48,14 @@ export function VideoDialog({
         </DialogHeader>
         {video ? (
           <>
-            <div className="flex items-end gap-4">
-              {video.thumbnail_path && (
-                // eslint-disable-next-line @next/next/no-img-element -- ảnh local qua /api/files, không cần tối ưu
-                <img
-                  src={`/api/files/${encodeURIComponent(video.thumbnail_path)}`}
-                  alt=""
-                  className="h-24 rounded-sm object-cover"
-                />
-              )}
-              <a
-                href={video.video_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: "outline" })}
-              >
-                <ExternalLinkIcon aria-hidden /> Mở link video
-              </a>
-            </div>
+            <a
+              href={video.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "outline", className: "justify-self-start" })}
+            >
+              <ExternalLinkIcon aria-hidden /> Mở link video
+            </a>
             <VideoForm
               key={video.id}
               defaultValues={{
@@ -75,8 +65,9 @@ export function VideoDialog({
                 content_type: video.content_type ?? "",
                 notes: video.notes ?? "",
               }}
+              thumbnail={video.thumbnail_path && `/api/files/${encodeURIComponent(video.thumbnail_path)}`}
               submitLabel="Lưu video"
-              action={(values) => updateVideo(video.id, values)}
+              action={(values, image) => updateVideo(video.id, values, image)}
               onClose={close}
             />
           </>

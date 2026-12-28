@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isShortLink, linkKind, TIKTOK_HOSTS } from "./links";
+import { MAX_IMAGE_BYTES } from "./schemas";
 import { IMAGE_TYPES, saveUpload } from "./uploads";
 
 /** Link TikTok ở dạng gọn, bỏ query tracking. Host khác 4 host đã biết → null. */
@@ -56,8 +57,6 @@ export async function fetchOEmbed(url: string): Promise<OEmbed | null> {
   }
 }
 
-const MAX_BYTES = 5 * 1024 * 1024;
-
 /** Tải ảnh về data/uploads vì link ảnh của TikTok sẽ hết hạn. Không tải được → null. */
 export async function downloadThumbnail(url: string) {
   try {
@@ -74,7 +73,7 @@ export async function downloadThumbnail(url: string) {
     const reader = res.body.getReader();
     for (let r = await reader.read(); !r.done; r = await reader.read()) {
       size += r.value.byteLength;
-      if (size > MAX_BYTES) {
+      if (size > MAX_IMAGE_BYTES) {
         await reader.cancel();
         return null;
       }

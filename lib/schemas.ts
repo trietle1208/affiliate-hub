@@ -107,6 +107,14 @@ export const VideoDetails = z.object({
 });
 export type VideoFormValues = z.input<typeof VideoDetails>;
 
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Ảnh người dùng dán hoặc chọn. Kiểm tra ở form và lại ở server. */
+export const ImageInput = z
+  .file("Ảnh không hợp lệ")
+  .mime(["image/jpeg", "image/png", "image/webp"], "Chỉ nhận ảnh JPG, PNG hoặc WebP")
+  .max(MAX_IMAGE_BYTES, "Ảnh tối đa 5 MB");
+
 /** Lỗi đầu tiên của từng trường, để hiện ngay dưới ô nhập. */
 export const fieldErrors = (error: z.ZodError) =>
   Object.fromEntries(

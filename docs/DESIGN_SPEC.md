@@ -187,7 +187,7 @@ Một ô nhập duy nhất, app tự nhận ra nội dung:
 
 | Nhập vào | Kết quả |
 |---|---|
-| Link video TikTok | Tự điền người đăng, tiêu đề, ảnh. Chọn danh mục, loại nội dung rồi lưu |
+| Link video TikTok | Tự điền người đăng, và tiêu đề, ảnh nếu TikTok trả về. Dán ảnh bằng Ctrl V hoặc chọn từ máy. Chọn danh mục, loại nội dung rồi lưu |
 | Link sản phẩm | Điền sẵn link. Nhập tên, giá, % hoa hồng |
 | Link không nhận ra | Hỏi "Đây là sản phẩm hay video?" |
 | Chữ thường | Lưu thành ý tưởng |

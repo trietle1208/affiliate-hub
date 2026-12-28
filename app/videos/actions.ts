@@ -5,9 +5,9 @@ import { z } from "zod";
 import type { ActionResult } from "@/app/products/actions";
 import { sql } from "@/lib/db";
 import { linkKind, type LinkKind } from "@/lib/links";
-import { fieldErrors, LinkInput, VideoDetails, type VideoFormValues } from "@/lib/schemas";
+import { fieldErrors, ImageInput, LinkInput, VideoDetails, type VideoFormValues } from "@/lib/schemas";
 import { creatorFromUrl, downloadThumbnail, fetchOEmbed, normalizeTikTokUrl, resolveShortLink } from "@/lib/tiktok";
-import { deleteUpload } from "@/lib/uploads";
+import { deleteUpload, imageExt, saveUpload } from "@/lib/uploads";
 import { videoName } from "@/lib/videos";
 
 const Id = z.uuid("Id video không hợp lệ");
@@ -59,7 +59,21 @@ export async function lookupLink(input: string): Promise<LinkInfo | null> {
   };
 }
 
-export async function createVideo(link: string, input: VideoFormValues): Promise<ActionResult> {
+/** Lưu ảnh dán hoặc chọn từ máy; không có ảnh thì `name` là null. */
+async function storeImage(image: File | null): Promise<{ name: string | null } | { message: string }> {
+  if (image === null) return { name: null };
+  const r = ImageInput.safeParse(image);
+  if (!r.success) return { message: r.error.issues[0].message };
+  const data = new Uint8Array(await r.data.arrayBuffer());
+  const ext = imageExt(data);
+  return ext ? { name: await saveUpload(data, ext) } : { message: "File này không phải ảnh JPG, PNG hoặc WebP" };
+}
+
+export async function createVideo(
+  link: string,
+  input: VideoFormValues,
+  image: File | null = null,
+): Promise<ActionResult> {
   const linkOk = LinkInput.safeParse(link);
   if (!linkOk.success) return { ok: false, message: linkOk.error.issues[0].message };
   const p = VideoDetails.safeParse(input);
@@ -70,9 +84,12 @@ export async function createVideo(link: string, input: VideoFormValues): Promise
   const [existing] = await sql`select 1 from videos where video_url = ${url}`;
   if (existing) return duplicate;
 
-  // Hỏi lại TikTok thay vì nhận link ảnh từ trình duyệt: server không tải địa chỉ do client đưa lên.
-  const meta = linkKind(url) === "video" ? await fetchOEmbed(url) : null;
-  const thumbnail_path = meta?.thumbnail_url ? await downloadThumbnail(meta.thumbnail_url) : null;
+  const stored = await storeImage(image);
+  if ("message" in stored) return { ok: false, message: stored.message };
+
+  // Ảnh người dùng dán được ưu tiên. Hỏi lại TikTok thay vì nhận link ảnh từ trình duyệt: server không tải địa chỉ do client đưa lên.
+  const meta = !stored.name && linkKind(url) === "video" ? await fetchOEmbed(url) : null;
+  const thumbnail_path = stored.name ?? (meta?.thumbnail_url ? await downloadThumbnail(meta.thumbnail_url) : null);
 
   try {
     const [row] = await sql<{ id: string }[]>`
@@ -90,13 +107,34 @@ export async function createVideo(link: string, input: VideoFormValues): Promise
   }
 }
 
-export async function updateVideo(id: string, input: VideoFormValues): Promise<ActionResult> {
+/** `image` null là giữ ảnh đang có. */
+export async function updateVideo(
+  id: string,
+  input: VideoFormValues,
+  image: File | null = null,
+): Promise<ActionResult> {
   const idOk = Id.safeParse(id);
   if (!idOk.success) return { ok: false, message: idOk.error.issues[0].message };
   const p = VideoDetails.safeParse(input);
   if (!p.success) return { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(p.error) };
-  const r = await sql`update videos set ${sql(p.data)} where id = ${idOk.data}`;
-  if (r.count === 0) return { ok: false, message: "Không tìm thấy video" };
+  const stored = await storeImage(image);
+  if ("message" in stored) return { ok: false, message: stored.message };
+
+  let old: { thumbnail_path: string | null } | undefined;
+  try {
+    [old] = await sql<{ thumbnail_path: string | null }[]>`
+      update videos v set ${sql(stored.name ? { ...p.data, thumbnail_path: stored.name } : p.data)}
+      from (select id, thumbnail_path from videos where id = ${idOk.data} for update) old
+      where v.id = old.id returning old.thumbnail_path`;
+  } catch (e) {
+    await deleteUpload(stored.name);
+    throw e;
+  }
+  if (!old) {
+    await deleteUpload(stored.name);
+    return { ok: false, message: "Không tìm thấy video" };
+  }
+  if (stored.name) await deleteUpload(old.thumbnail_path);
   revalidatePath("/videos");
   return { ok: true };
 }
