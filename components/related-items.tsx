@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { attachToIdea, detachFromIdea } from "@/app/ideas/actions";
+import type { ActionResult } from "@/app/products/actions";
 import { findRelated, linkProductVideo, unlinkProductVideo } from "@/app/videos/actions";
 import { ProductThumb } from "@/components/products/product-thumb";
 import { Button } from "@/components/ui/button";
@@ -13,33 +15,65 @@ import { VideoThumb } from "@/components/videos/video-thumb";
 import type { RelatedItem, RelatedKind } from "@/lib/related";
 
 const TEXT = {
-  product: { noun: "sản phẩm", path: "/products", search: "Tìm sản phẩm để liên kết" },
-  video: { noun: "video", path: "/videos", search: "Tìm video để liên kết" },
+  product: { noun: "sản phẩm", path: "/products" },
+  video: { noun: "video", path: "/videos" },
 };
 
-function Item({ kind, item, children }: { kind: RelatedKind; item: RelatedItem; children: React.ReactNode }) {
+function Item({
+  kind,
+  item,
+  showFigure,
+  detail,
+  children,
+}: {
+  kind: RelatedKind;
+  item: RelatedItem;
+  showFigure: boolean;
+  detail?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <li className="flex min-h-11 items-center gap-2.5 px-6 py-1">
-      {kind === "product" ? <ProductThumb path={item.image} /> : <VideoThumb path={item.image} />}
-      <p className="min-w-0 flex-1 truncate" title={item.by ? `${item.name}, ${item.by}` : item.name}>
-        <Link
-          href={`${TEXT[kind].path}?id=${item.id}`}
-          className="rounded-sm font-semibold hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        >
-          {item.name}
-        </Link>
-        {item.by && <span className="text-muted-foreground"> {item.by}</span>}
-      </p>
-      {item.figure && <span className="shrink-0 tabular-nums">{item.figure}</span>}
-      {children}
+    <li>
+      <div className="flex min-h-11 items-center gap-2.5 px-6 py-1">
+        {kind === "product" ? <ProductThumb path={item.image} /> : <VideoThumb path={item.image} />}
+        <p className="min-w-0 flex-1 truncate" title={item.by ? `${item.name}, ${item.by}` : item.name}>
+          <Link
+            href={`${TEXT[kind].path}?id=${item.id}`}
+            className="rounded-sm font-semibold hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          >
+            {item.name}
+          </Link>
+          {item.by && <span className="text-muted-foreground"> {item.by}</span>}
+        </p>
+        {showFigure && item.figure && <span className="shrink-0 tabular-nums">{item.figure}</span>}
+        {children}
+      </div>
+      {detail}
     </li>
   );
 }
 
 /** Danh sách đã liên kết và ô tìm để liên kết thêm. `kind` là loại của các mục trong danh sách, `ownerId` là bản ghi đang mở. */
-export function RelatedItems({ kind, ownerId, items }: { kind: RelatedKind; ownerId: string; items: RelatedItem[] }) {
+export function RelatedItems({
+  kind,
+  ownerId,
+  items,
+  forIdea = false,
+  details,
+}: {
+  kind: RelatedKind;
+  ownerId: string;
+  items: RelatedItem[];
+  /** Bản ghi đang mở là ý tưởng; sản phẩm thì chỉ có một, gắn cái khác là thay. */
+  forIdea?: boolean;
+  /** Phần hiện thêm dưới từng mục, theo id. */
+  details?: Record<string, ReactNode>;
+}) {
   const uid = useId();
-  const { noun, search } = TEXT[kind];
+  const { noun } = TEXT[kind];
+  const verb = forIdea ? "gắn" : "liên kết";
+  const Verb = forIdea ? "Gắn" : "Liên kết";
+  const search = `Tìm ${noun} để ${verb}`;
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [found, setFound] = useState<{ q: string; items: RelatedItem[] | null } | null>(null); // items null = tìm lỗi
@@ -65,13 +99,12 @@ export function RelatedItems({ kind, ownerId, items }: { kind: RelatedKind; owne
   };
 
   const run = (
-    action: typeof linkProductVideo,
-    id: string,
+    action: () => Promise<ActionResult>,
     { done, undo }: { done: string; undo?: () => void },
   ) =>
     startTransition(async () => {
       try {
-        const r = await action(kind === "product" ? { product_id: id, video_id: ownerId } : { product_id: ownerId, video_id: id });
+        const r = await action();
         if (r.ok) toast.success(done, undo && { action: { label: "Hoàn tác", onClick: undo } });
         else toast.error(r.message);
       } catch {
@@ -79,23 +112,31 @@ export function RelatedItems({ kind, ownerId, items }: { kind: RelatedKind; owne
       }
     });
 
-  const link = (item: RelatedItem) => run(linkProductVideo, item.id, { done: `Đã liên kết “${item.name}”` });
+  const pair = (id: string) =>
+    kind === "product" ? { product_id: id, video_id: ownerId } : { product_id: ownerId, video_id: id };
+  const link = (item: RelatedItem) =>
+    run(() => (forIdea ? attachToIdea(ownerId, kind, item.id) : linkProductVideo(pair(item.id))), {
+      done: `Đã ${verb} “${item.name}”`,
+    });
   const unlink = (item: RelatedItem) =>
-    run(unlinkProductVideo, item.id, { done: `Đã bỏ liên kết “${item.name}”`, undo: () => link(item) });
+    run(() => (forIdea ? detachFromIdea(ownerId, kind, item.id) : unlinkProductVideo(pair(item.id))), {
+      done: `Đã bỏ ${verb} “${item.name}”`,
+      undo: () => link(item),
+    });
 
   const linked = new Set(items.map((i) => i.id));
 
   return (
-    <div className="pb-4">
+    <div data-related={kind} className="pb-4">
       {items.length > 0 ? (
-        <ul aria-label={`Các ${noun} đã liên kết`}>
+        <ul aria-label={`Các ${noun} đã ${verb}`}>
           {items.map((item) => (
-            <Item key={item.id} kind={kind} item={item}>
+            <Item key={item.id} kind={kind} item={item} showFigure={!forIdea} detail={details?.[item.id]}>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Bỏ liên kết ${item.name}`}
-                title="Bỏ liên kết"
+                aria-label={`Bỏ ${verb} ${item.name}`}
+                title={`Bỏ ${verb}`}
                 disabled={pending}
                 onClick={() => {
                   input.current?.focus(); // nút này sắp biến mất
@@ -108,7 +149,7 @@ export function RelatedItems({ kind, ownerId, items }: { kind: RelatedKind; owne
           ))}
         </ul>
       ) : (
-        <p className="px-6 text-muted-foreground">Chưa liên kết {noun} nào.</p>
+        <p className="px-6 text-muted-foreground">Chưa {verb} {noun} nào.</p>
       )}
       <div className="px-6 pt-2">
         <Input
@@ -142,21 +183,21 @@ export function RelatedItems({ kind, ownerId, items }: { kind: RelatedKind; owne
         {found?.items && found.items.length > 0 && (
           <ul aria-label="Kết quả tìm">
             {found.items.map((item) => (
-              <Item key={item.id} kind={kind} item={item}>
+              <Item key={item.id} kind={kind} item={item} showFigure={!forIdea}>
                 {linked.has(item.id) ? (
-                  <span className="text-xs font-medium text-muted-foreground">Đã liên kết</span>
+                  <span className="text-xs font-medium text-muted-foreground">Đã {verb}</span>
                 ) : (
                   <Button
                     variant="outline"
                     size="sm"
-                    aria-label={`Liên kết ${item.name}`}
+                    aria-label={`${Verb} ${item.name}`}
                     disabled={pending}
                     onClick={() => {
                       input.current?.focus();
                       link(item);
                     }}
                   >
-                    Liên kết
+                    {Verb}
                   </Button>
                 )}
               </Item>

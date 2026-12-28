@@ -3,12 +3,13 @@
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { CheckIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { productNotes, videoNotes } from "./notes";
+import { ideaNotes, productNotes, videoNotes } from "./notes";
 import { textareaClass } from "./product-form";
 
 const KINDS = {
   product: { notes: productNotes, placeholder: "Ưu nhược điểm, ý tưởng video, lưu ý khi thử…" },
   video: { notes: videoNotes, placeholder: "Điểm hay, cách quay, điều muốn làm theo…" },
+  idea: { notes: ideaNotes, placeholder: "Câu thoại hay, đạo cụ cần chuẩn bị, chỗ quay…" },
 };
 
 /** Ghi chú tự lưu: ngừng gõ một lúc hoặc rời ô nhập là lưu. */

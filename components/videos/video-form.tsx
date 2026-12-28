@@ -120,7 +120,7 @@ export function VideoForm({
   } = useForm<VideoFormValues>({ defaultValues });
   const save = useSaveForm(
     { handleSubmit, setError },
-    { action: (values) => action(values, image), saved: "Đã lưu video", path: "/videos" },
+    { action: (values) => action(values, image), saved: "Đã lưu video", path: "/videos?id=" },
   );
 
   const field = (name: "title" | "creator_name" | "category", label: string, props: ComponentProps<typeof Input> = {}) => (

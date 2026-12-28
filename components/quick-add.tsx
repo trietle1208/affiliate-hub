@@ -3,10 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckIcon, PlusIcon } from "lucide-react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { createIdea } from "@/app/ideas/actions";
 import { createProduct } from "@/app/products/actions";
 import { createVideo, lookupLink, type LinkInfo } from "@/app/videos/actions";
 import { ProductForm } from "@/components/products/product-form";
+import { SaveFormFooter, useSaveForm } from "@/components/save-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -17,10 +20,8 @@ import { detectInput, type LinkKind } from "@/lib/links";
 import { shortcutBlocked } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
-const KINDS: { value: LinkKind; label: string }[] = [
-  { value: "video", label: "Video" },
-  { value: "product", label: "Sản phẩm" },
-];
+type Kind = LinkKind | "idea";
+const LABELS: Record<Kind, string> = { idea: "Ý tưởng", video: "Video", product: "Sản phẩm" };
 
 function FormSkeleton() {
   return (
@@ -32,11 +33,44 @@ function FormSkeleton() {
   );
 }
 
+/** Chữ gõ ở ô trên là tên ý tưởng. `id` để Enter ở ô đó gửi form này. */
+function IdeaForm({
+  id,
+  title,
+  onClose,
+  onSaveMore,
+}: {
+  id: string;
+  title: string;
+  onClose: () => void;
+  onSaveMore: () => void;
+}) {
+  const {
+    handleSubmit,
+    setError,
+    formState: { isSubmitting },
+  } = useForm();
+  const save = useSaveForm(
+    { handleSubmit, setError },
+    { action: () => createIdea({ title }), saved: "Đã lưu ý tưởng", path: "/ideas/" },
+  );
+  return (
+    <form id={id} onSubmit={save(onClose)}>
+      <SaveFormFooter
+        saving={isSubmitting}
+        submitLabel="Lưu ý tưởng"
+        onClose={onClose}
+        onSaveMore={save(onSaveMore)}
+      />
+    </form>
+  );
+}
+
 function QuickAdd({ onClose, onSaveMore }: { onClose: () => void; onSaveMore: () => void }) {
   const router = useRouter();
   const uid = useId();
   const [text, setText] = useState("");
-  const [chosen, setChosen] = useState<LinkKind | null>(null); // người dùng tự chọn loại
+  const [chosen, setChosen] = useState<Kind | null>(null); // người dùng tự chọn loại
   const [found, setFound] = useState<{ link: string; info: LinkInfo | null } | null>(null);
 
   const input = detectInput(text);
@@ -71,32 +105,35 @@ function QuickAdd({ onClose, onSaveMore }: { onClose: () => void; onSaveMore: ()
   const ready = found !== null && found.link === link;
   const info = ready ? found.info : null;
   const url = info?.url ?? link ?? "";
-  const detected = info?.kind ?? (input && input.kind !== "text" ? input.kind : "unknown");
+  const isText = input?.kind === "text";
+  const detected = isText ? "idea" : (info?.kind ?? input?.kind ?? "unknown");
   const kind = chosen ?? (detected === "unknown" ? null : detected);
 
   return (
     <>
       <Field>
-        <FieldLabel htmlFor={`${uid}-input`}>Link hoặc tên sản phẩm</FieldLabel>
+        <FieldLabel htmlFor={`${uid}-input`}>Link hoặc ý tưởng</FieldLabel>
         <Input
           id={`${uid}-input`}
           autoFocus
           autoComplete="off"
-          placeholder="Dán link video, link sản phẩm hoặc gõ tên"
+          form={isText && kind === "idea" ? `${uid}-idea` : undefined}
+          placeholder="Dán link video, link sản phẩm hoặc gõ ý tưởng"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            setChosen(null);
+            // Đang gõ tiếp chữ thường thì giữ loại đã chọn; đổi link thì nhận lại từ đầu
+            if (!isText || detectInput(e.target.value)?.kind !== "text") setChosen(null);
           }}
         />
       </Field>
 
-      {link && (
+      {input && (
         <div role="group" aria-labelledby={`${uid}-kind`} className="flex items-center gap-2">
           <span id={`${uid}-kind`} aria-live="polite" className="mr-auto text-muted-foreground">
             {kind ? "Lưu thành" : "Đây là sản phẩm hay video?"}
           </span>
-          {KINDS.map(({ value, label }) => (
+          {([isText ? "idea" : "video", "product"] as const).map((value) => (
             <Button
               key={value}
               size="sm"
@@ -108,13 +145,16 @@ function QuickAdd({ onClose, onSaveMore }: { onClose: () => void; onSaveMore: ()
               )}
             >
               {kind === value && <CheckIcon />}
-              {label}
+              {LABELS[value]}
             </Button>
           ))}
         </div>
       )}
 
-      {input?.kind === "text" && (
+      {isText && kind === "idea" && (
+        <IdeaForm id={`${uid}-idea`} title={input.text} onClose={onClose} onSaveMore={onSaveMore} />
+      )}
+      {isText && kind === "product" && (
         <ProductForm
           autoFocus={false}
           values={{ name: input.text }}
@@ -198,12 +238,13 @@ export function QuickAddButton() {
   );
 }
 
-export function AddVideoButton({ variant = "default" }: { variant?: "default" | "outline" }) {
+/** Nút Thêm ở đầu trang Ý tưởng và Video, mở cùng hộp thoại Thêm nhanh. */
+export function AddButton({ label, variant = "default" }: { label: string; variant?: "default" | "outline" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant={variant} onClick={() => setOpen(true)}>
-        <PlusIcon /> Thêm video
+        <PlusIcon /> {label}
       </Button>
       <QuickAddDialog open={open} onOpenChange={setOpen} />
     </>

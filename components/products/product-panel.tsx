@@ -2,12 +2,17 @@ import Link from "next/link";
 import { ExternalLinkIcon, SearchXIcon } from "lucide-react";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
+import { CreateIdeaButton } from "@/components/ideas/create-idea-button";
+import { STAGE_TONES } from "@/components/ideas/meta";
+import { DroppedBadge } from "@/components/ideas/stage-bar";
 import { RelatedItems } from "@/components/related-items";
 import { Info, PanelSection, SidePanel } from "@/components/side-panel";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
+import { STAGE_LABELS, type IdeaRow } from "@/lib/ideas";
 import { toFormValues, type ProductRow } from "@/lib/products";
 import { videosOfProduct } from "@/lib/related";
 import type { ProductStatus } from "@/lib/schemas";
@@ -90,11 +95,35 @@ function History({ rows }: { rows: HistoryRow[] }) {
   );
 }
 
+type IdeaItem = Pick<IdeaRow, "id" | "title" | "stage" | "dropped">;
+
+function Ideas({ ideas }: { ideas: IdeaItem[] }) {
+  if (ideas.length === 0) return <p className="px-6 pb-4 text-muted-foreground">Chưa có ý tưởng nào cho sản phẩm này.</p>;
+  return (
+    <ul className="pb-4">
+      {ideas.map((i) => (
+        <li key={i.id} className="flex min-h-8 items-center gap-2.5 px-6 py-1">
+          <Link
+            href={`/ideas/${i.id}`}
+            title={i.title}
+            className="min-w-0 truncate rounded-sm font-semibold hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {i.title}
+          </Link>
+          <span className="ml-auto">
+            {i.dropped ? <DroppedBadge /> : <Badge variant={STAGE_TONES[i.stage]}>{STAGE_LABELS[i.stage]}</Badge>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Nội dung bảng bên phải của /products?id=… */
 export async function ProductPanel({ id, closeHref }: { id: string; closeHref: string }) {
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
   const valid = z.uuid().safeParse(id).success;
-  const [[p], history, [score], criteria, videos] = valid
+  const [[p], history, [score], criteria, videos, ideas] = valid
     ? await Promise.all([
         sql<ProductRow[]>`select * from products where id = ${id}`,
         sql<HistoryRow[]>`
@@ -105,8 +134,11 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
           where product_id = ${id} order by created_at desc limit 1`,
         getCriteria(),
         videosOfProduct(id),
+        sql<IdeaItem[]>`
+          select id, title, stage, dropped_at is not null as dropped
+          from content_ideas where product_id = ${id} order by dropped, created_at desc`,
       ])
-    : [[], [], [], [], []];
+    : [[], [], [], [], [], []];
 
   if (!p) {
     return (
@@ -147,6 +179,7 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
                 </a>
               )}
               <PanelActions key={p.id} id={p.id} name={p.name} initial={form} closeHref={closeHref} />
+              <CreateIdeaButton key={`idea-${p.id}`} idea={{ title: `Ý tưởng cho ${p.name}`, product_id: p.id }} />
             </div>
           </div>
           {/* key theo sản phẩm: ô đang sửa của sản phẩm này không được mang sang sản phẩm khác */}
@@ -197,6 +230,9 @@ export async function ProductPanel({ id, closeHref }: { id: string; closeHref: s
             </Link>
           </div>
         )}
+      </PanelSection>
+      <PanelSection title="Ý tưởng">
+        <Ideas ideas={ideas} />
       </PanelSection>
       <PanelSection title="Video liên quan">
         <RelatedItems key={p.id} kind="video" ownerId={p.id} items={videos} />

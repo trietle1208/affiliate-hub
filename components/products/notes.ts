@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { saveIdeaNotes } from "@/app/ideas/actions";
 import { saveProductNotes, type ActionResult } from "@/app/products/actions";
 import { saveVideoNotes } from "@/app/videos/actions";
 import { createDraftStore } from "@/lib/draft-store";
@@ -20,13 +21,14 @@ function createNotes(action: (id: string, text: string) => Promise<ActionResult>
   return store;
 }
 
-/** Bản nháp ghi chú của mọi sản phẩm, mọi video trong phiên này. */
+/** Bản nháp ghi chú của mọi sản phẩm, video, ý tưởng trong phiên này. */
 export const productNotes = createNotes(saveProductNotes);
 export const videoNotes = createNotes(saveVideoNotes);
+export const ideaNotes = createNotes(saveIdeaNotes);
 
 // Tải lại hoặc đóng tab khi chưa lưu xong thì trình duyệt hỏi lại.
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {
-    if (productNotes.hasUnsaved() || videoNotes.hasUnsaved()) e.preventDefault();
+    if ([productNotes, videoNotes, ideaNotes].some((n) => n.hasUnsaved())) e.preventDefault();
   });
 }

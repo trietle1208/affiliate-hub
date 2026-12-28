@@ -121,7 +121,8 @@ function DeleteDialog({
         <DialogHeader>
           <DialogTitle>Xóa sản phẩm này?</DialogTitle>
           <DialogDescription>
-            &ldquo;{name}&rdquo; cùng ghi chú, lịch sử giá, hoa hồng, điểm và liên kết video sẽ mất, không khôi phục được.
+            &ldquo;{name}&rdquo; cùng ghi chú, lịch sử giá, hoa hồng, điểm và liên kết video sẽ mất, không khôi phục được. Ý tưởng
+            của sản phẩm này vẫn còn.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

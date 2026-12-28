@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useRef, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,11 +43,14 @@ export function ListToolbar<V extends { q: string }>({
   href,
   searchLabel,
   selects,
+  children,
 }: {
   view: V;
   href: (view: V) => string;
   searchLabel: string;
   selects: { key: Exclude<keyof V & string, "q">; label: string; all: string; items: Record<string, string> }[];
+  /** Phần ở mép phải, ví dụ nút đổi kiểu xem. */
+  children?: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -106,6 +109,7 @@ export function ListToolbar<V extends { q: string }>({
           Xóa bộ lọc
         </Button>
       )}
+      {children && <div className="ml-auto flex items-center gap-2">{children}</div>}
     </div>
   );
 }

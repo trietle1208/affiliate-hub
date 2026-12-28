@@ -81,8 +81,10 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
   const pattern = likePattern(q);
 
   const [rows, categories] = await Promise.all([
-    sql<ProductRow[]>`
-      select * from products
+    sql<(ProductRow & { ideas: number })[]>`
+      select *,
+        (select count(*)::int from content_ideas where product_id = products.id and dropped_at is null) as ideas
+      from products
       where true
         ${q ? sql`and name ilike ${pattern}` : sql``}
         ${status ? sql`and status = ${status}` : sql``}
@@ -156,6 +158,7 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
                   <TableHead>Trạng thái</TableHead>
                   {!id && (
                     <>
+                      <TableHead className="text-right">Ý tưởng</TableHead>
                       <SortHead current={sort === "updated"} href={sortHref("updated")}>
                         Cập nhật
                       </SortHead>
@@ -227,6 +230,7 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
                       </TableCell>
                       {!id && (
                         <>
+                          <TableCell className="text-right tabular-nums">{r.ideas}</TableCell>
                           <TableCell className="text-right tabular-nums">{formatDate(r.updated_at)}</TableCell>
                           <TableCell>
                             <RowActions id={r.id} name={r.name} initial={form} />

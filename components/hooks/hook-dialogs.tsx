@@ -6,6 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { createHook, deleteHook, setHookFavorite, updateHook } from "@/app/hooks/actions";
 import type { ActionResult } from "@/app/products/actions";
+import { CreateIdeaButton } from "@/components/ideas/create-idea-button";
 import { textareaClass } from "@/components/products/product-form";
 import { SaveFormFooter, useSaveForm } from "@/components/save-form";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ function HookForm({
     setError,
     formState: { errors, isSubmitting },
   } = useForm<HookFormValues>({ defaultValues });
-  const save = useSaveForm({ handleSubmit, setError }, { action, saved: "Đã lưu Hook", path: "/hooks" });
+  const save = useSaveForm({ handleSubmit, setError }, { action, saved: "Đã lưu Hook" });
 
   return (
     <form onSubmit={save(onClose)} noValidate className="grid gap-4">
@@ -216,7 +217,7 @@ async function copy(text: string) {
   }
 }
 
-/** Yêu thích, Copy, sửa, xóa. Dùng ở bảng Hook và ở bảng bên phải của video. */
+/** Yêu thích, Copy, dùng cho ý tưởng mới, sửa, xóa. Dùng ở bảng Hook và ở bảng bên phải của video. */
 export function HookActions({ hook }: { hook: HookRow }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -227,6 +228,11 @@ export function HookActions({ hook }: { hook: HookRow }) {
       <Button variant="outline" size="sm" aria-label={`Copy ${hook_text}`} onClick={() => copy(hook_text)}>
         <CopyIcon /> Copy
       </Button>
+      <CreateIdeaButton
+        iconOnly
+        label="Dùng cho ý tưởng mới"
+        idea={{ title: hook_text, video_id: hook.video_id, notes: `Hook: “${hook_text}”` }}
+      />
       {/* data-row-link: ở ListArea, bấm vào dòng hoặc Enter là mở form sửa */}
       <Button
         variant="ghost"

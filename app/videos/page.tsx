@@ -6,7 +6,7 @@ import { ListArea } from "@/components/list-area";
 import { PageHeader } from "@/components/page-header";
 import { ALL } from "@/components/products/meta";
 import { ProductPanelSkeleton, ProductsSkeleton } from "@/components/products/products-skeleton";
-import { AddVideoButton } from "@/components/quick-add";
+import { AddButton } from "@/components/quick-add";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { videosHref, type VideosView } from "@/components/videos/meta";
@@ -88,7 +88,7 @@ async function VideoList({ searchParams }: { searchParams: PageProps<"/videos">[
                 title="Chưa có video nào"
                 description="Dán link một video TikTok hay để lưu làm tham khảo."
               >
-                <AddVideoButton />
+                <AddButton label="Thêm video" />
               </EmptyState>
             )
           ) : (
@@ -206,7 +206,7 @@ async function VideoCount() {
 // Bảng bên phải đang mở hoặc danh sách trống thì nút ở đầu trang chuyển sang kiểu viền.
 async function HeaderAddButton({ searchParams }: Pick<PageProps<"/videos">, "searchParams">) {
   const [sp, count] = await Promise.all([searchParams, countVideos()]);
-  return <AddVideoButton variant={one(sp.id) || count === 0 ? "outline" : "default"} />;
+  return <AddButton label="Thêm video" variant={one(sp.id) || count === 0 ? "outline" : "default"} />;
 }
 
 export default function VideosPage(props: PageProps<"/videos">) {

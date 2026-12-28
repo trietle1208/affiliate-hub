@@ -51,6 +51,12 @@ export const productsOfVideo = (videoId: string) =>
 export const videosOfProduct = (productId: string) =>
   videos(sql`where id in (select video_id from product_videos where product_id = ${productId}) order by created_at desc, id`);
 
+export const productOfIdea = (ideaId: string) =>
+  products(sql`where id = (select product_id from content_ideas where id = ${ideaId})`);
+
+export const videosOfIdea = (ideaId: string) =>
+  videos(sql`join idea_videos i on i.video_id = videos.id where i.idea_id = ${ideaId} order by i.sort_order, id`);
+
 export function searchRelated(kind: RelatedKind, q: string) {
   const pattern = likePattern(q);
   return kind === "product"

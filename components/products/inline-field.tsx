@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { updateProductField } from "@/app/products/actions";
+import { updateProductField, type ActionResult } from "@/app/products/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { InlineField as Field } from "@/lib/schemas";
@@ -16,22 +16,25 @@ const LABELS: Record<Exclude<Field, "status">, string> = {
 };
 
 /** Sửa tại chỗ: bấm để thành ô nhập, Enter hoặc rời ô thì lưu, Esc hủy. Lỗi thì giữ chữ đã gõ. */
-export function InlineField({
-  id,
-  field,
+export function InlineEdit({
+  label,
+  action,
   value,
+  numeric = false,
+  list,
   alignRight = false,
   children,
 }: {
-  id: string;
-  field: keyof typeof LABELS;
+  label: string;
+  action: (text: string) => Promise<ActionResult>;
   /** Giá trị trong ô nhập; phần hiện khi chưa sửa là `children`. */
   value: string;
+  numeric?: boolean;
+  list?: string;
   alignRight?: boolean;
   children: ReactNode;
 }) {
   const uid = useId();
-  const label = LABELS[field];
   const [text, setText] = useState<string | null>(null); // null = đang xem
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -61,7 +64,7 @@ export function InlineField({
     startTransition(async () => {
       let failure: { message: string; retry: boolean } | null = null;
       try {
-        const r = await updateProductField(id, field, text);
+        const r = await action(text);
         if (!r.ok) failure = { message: r.message, retry: false };
       } catch {
         failure = { message: "Không kết nối được với app", retry: true };
@@ -109,14 +112,14 @@ export function InlineField({
   }
 
   return (
-    <div className={cn("relative -mx-1.5 font-normal", field !== "category" && "w-28", alignRight && "ml-auto")}>
+    <div className={cn("relative -mx-1.5 font-normal", numeric && "w-28", alignRight && "ml-auto")}>
       <Input
         autoFocus
         aria-label={label}
         aria-invalid={!!error}
         aria-describedby={error ? `${uid}-error` : undefined}
-        inputMode={field === "category" ? undefined : "decimal"}
-        list={field === "category" ? "categories" : undefined}
+        inputMode={numeric ? "decimal" : undefined}
+        list={list}
         autoComplete="off"
         readOnly={pending}
         value={text}
@@ -147,5 +150,28 @@ export function InlineField({
         </div>
       )}
     </div>
+  );
+}
+
+/** Giá, % hoa hồng, danh mục của một sản phẩm. */
+export function InlineField({
+  id,
+  field,
+  ...props
+}: {
+  id: string;
+  field: keyof typeof LABELS;
+  value: string;
+  alignRight?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <InlineEdit
+      label={LABELS[field]}
+      action={(text) => updateProductField(id, field, text)}
+      numeric={field !== "category"}
+      list={field === "category" ? "categories" : undefined}
+      {...props}
+    />
   );
 }

@@ -3,6 +3,7 @@ import { ExternalLinkIcon, SearchXIcon } from "lucide-react";
 import { z } from "zod";
 import { EmptyState } from "@/components/empty-state";
 import { AddHookButton, HookActions } from "@/components/hooks/hook-dialogs";
+import { CreateIdeaButton } from "@/components/ideas/create-idea-button";
 import { NotesForm } from "@/components/products/notes-form";
 import { RelatedItems } from "@/components/related-items";
 import { Info, PanelSection, SidePanel } from "@/components/side-panel";
@@ -150,6 +151,8 @@ export async function VideoPanel({ id, closeHref }: { id: string; closeHref: str
                 <ExternalLinkIcon aria-hidden /> {linkKind(v.video_url) === "video" ? "Mở TikTok" : "Mở link"}
               </a>
               <VideoPanelActions key={v.id} video={v} closeHref={closeHref} />
+              {/* Kiểu viền: nút chính của bảng này là Phân tích */}
+              <CreateIdeaButton key={`idea-${v.id}`} variant="outline" idea={{ title: `Theo “${name}”`, video_id: v.id }} />
             </div>
           </div>
         </div>

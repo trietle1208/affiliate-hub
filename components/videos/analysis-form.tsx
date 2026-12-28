@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { Loader2Icon } from "lucide-react";
-import { Controller, useForm, type Control, type FieldPath } from "react-hook-form";
+import { Controller, useForm, type Control, type FieldPath, type FieldValues } from "react-hook-form";
 import { saveVideoAnalysis } from "@/app/videos/actions";
 import { textareaClass } from "@/components/products/product-form";
 import { useSaveForm } from "@/components/save-form";
@@ -17,15 +17,15 @@ import { editAnalysis, type PendingAnalysis } from "./analysis-store";
 
 const seconds = { valueAsNumber: true, validate: fieldRule(VideoAnalysisSchema.shape.segments.element.shape.start_s) };
 
-function SelectField({
+export function SelectField<T extends FieldValues>({
   control,
   name,
   id,
   label,
   items,
 }: {
-  control: Control<VideoAnalysis>;
-  name: FieldPath<VideoAnalysis>;
+  control: Control<T>;
+  name: FieldPath<T>;
   id?: string;
   /** Có khi ô không có nhãn riêng ở trên. */
   label?: string;
@@ -78,7 +78,6 @@ export function AnalysisForm({
       action: (analysis) =>
         saveVideoAnalysis({ video_id: videoId, transcript: pending.transcript, ai_model: pending.ai_model, analysis }),
       saved: "Đã lưu phân tích",
-      path: "/videos",
     },
   );
 

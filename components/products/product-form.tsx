@@ -50,7 +50,7 @@ export function ProductForm({
     setError,
     formState: { errors, isSubmitting },
   } = useForm<ProductFormValues>({ defaultValues, values, resetOptions: { keepDirtyValues: true } });
-  const save = useSaveForm({ handleSubmit, setError }, { action, saved: "Đã lưu sản phẩm", path: "/products" });
+  const save = useSaveForm({ handleSubmit, setError }, { action, saved: "Đã lưu sản phẩm", path: "/products?id=" });
 
   const field = (name: TextName, label: string, props: ComponentProps<typeof Input> = {}) => (
     <Field data-invalid={!!errors[name]}>

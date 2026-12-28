@@ -10,7 +10,16 @@ import { DialogFooter } from "@/components/ui/dialog";
 /** Gửi form tới Server Action: lỗi hiện dưới ô nhập, bản ghi mới thì thông báo có nút Mở. */
 export function useSaveForm<T extends FieldValues>(
   { handleSubmit, setError }: Pick<UseFormReturn<T>, "handleSubmit" | "setError">,
-  { action, saved, path }: { action: (values: T) => Promise<ActionResult>; saved: string; path: string },
+  {
+    action,
+    saved,
+    path,
+  }: {
+    action: (values: T) => Promise<ActionResult>;
+    saved: string;
+    /** Đường dẫn của bản ghi mới, id nối vào cuối. */
+    path?: string;
+  },
 ) {
   const router = useRouter();
   return (then: () => void) =>
@@ -28,7 +37,7 @@ export function useSaveForm<T extends FieldValues>(
         return;
       }
       const { id } = res;
-      toast.success(saved, id ? { action: { label: "Mở", onClick: () => router.push(`${path}?id=${id}`) } } : undefined);
+      toast.success(saved, id && path ? { action: { label: "Mở", onClick: () => router.push(path + id) } } : undefined);
       then();
     });
 }

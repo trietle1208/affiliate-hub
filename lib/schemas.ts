@@ -199,6 +199,38 @@ export const AnalysisInput = AnalyzeInput.extend({
 });
 export type AnalysisInput = z.input<typeof AnalysisInput>;
 
+export const IDEA_STAGES = ["idea", "brief", "script", "filmed", "posted"] as const;
+export type IdeaStage = (typeof IDEA_STAGES)[number];
+
+/** Ý tưởng mới chỉ cần tên; sản phẩm, video tham khảo và ghi chú có sẵn khi tạo từ các màn khác. */
+export const IdeaInput = z.object({
+  title: z.string().trim().min(1, "Nhập tên ý tưởng"),
+  product_id: z.uuid().nullable().default(null),
+  video_id: z.uuid().nullable().default(null),
+  notes: optText,
+});
+export type IdeaInput = z.input<typeof IdeaInput>;
+
+/** Link video đã đăng, để trống được. */
+export const PostedInput = z.object({ posted_url: optUrl });
+export type PostedFormValues = z.input<typeof PostedInput>;
+
+/** Cột `content_ideas.brief`. Chưa điền thì là chuỗi rỗng, để form sửa dùng thẳng được. */
+export const ContentBriefSchema = z.object({
+  target_audience: z.string().trim(),
+  selling_angle: z.string().trim().min(1, "Nhập góc bán"),
+  hook_direction: z.string().trim(),
+  structure: z.array(
+    z.object({
+      label: z.enum(Object.keys(SEGMENT_LABELS) as SegmentLabel[], "Vai trò không hợp lệ"),
+      seconds: second,
+      content: z.string().trim(),
+    }),
+  ),
+  cta: z.string().trim(),
+});
+export type ContentBrief = z.output<typeof ContentBriefSchema>;
+
 const metric = z
   .string()
   .trim()

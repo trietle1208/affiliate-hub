@@ -14,10 +14,11 @@ export type ActionResult =
 
 const Id = z.uuid("Id sản phẩm không hợp lệ");
 
-/** Bảng của video cũng hiện tên, giá của sản phẩm liên quan. */
+/** Bảng của video và trang của ý tưởng cũng hiện tên, giá của sản phẩm liên quan. */
 function refresh() {
   revalidatePath("/products", "layout");
   revalidatePath("/videos");
+  revalidatePath("/ideas", "layout");
 }
 
 function parse(input: unknown): { data: z.output<typeof ProductInput> } | { fail: ActionResult } {

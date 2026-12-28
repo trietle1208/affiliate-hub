@@ -22,11 +22,12 @@ import { videoName } from "@/lib/videos";
 
 const Id = z.uuid("Id video không hợp lệ");
 
-/** Bảng của sản phẩm cũng hiện tên, lượt xem của video liên quan; trang Hook hiện tên video nguồn. */
+/** Bảng của sản phẩm cũng hiện tên, lượt xem của video liên quan; trang Hook hiện tên video nguồn; ý tưởng hiện video tham khảo. */
 function refresh() {
   revalidatePath("/videos");
   revalidatePath("/products", "layout");
   revalidatePath("/hooks");
+  revalidatePath("/ideas", "layout");
 }
 
 export type LinkInfo = {
