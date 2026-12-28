@@ -8,6 +8,7 @@ export async function CategoryOptions() {
   const rows = await sql<{ category: string }[]>`
     select category from products where category is not null
     union select category from videos where category is not null
+    union select category from hooks where category is not null
     order by category`.catch(() => []);
   return (
     <datalist id="categories">

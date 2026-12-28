@@ -83,7 +83,8 @@ function DeleteDialog({ video, open, onOpenChange, onDeleted }: DialogProps & { 
         <DialogHeader>
           <DialogTitle>Xóa video này?</DialogTitle>
           <DialogDescription className="break-words">
-            &ldquo;{name}&rdquo; cùng ảnh, ghi chú, số liệu, phân tích và liên kết sản phẩm sẽ mất, không khôi phục được.
+            &ldquo;{name}&rdquo; cùng ảnh, ghi chú, số liệu, phân tích và liên kết sản phẩm sẽ mất, không khôi phục
+            được. Hook đã lưu từ video này vẫn còn.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

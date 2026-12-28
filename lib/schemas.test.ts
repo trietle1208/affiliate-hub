@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AiSettings, CriterionInput, parseInlineField, ProductInput } from "./schemas";
+import { AiSettings, CriterionInput, HookInput, parseInlineField, ProductInput } from "./schemas";
 import { formatDate, formatDateTime, formatVND } from "./utils";
 
 const errorOf = (input: object, field: string) => {
@@ -83,6 +83,23 @@ describe("formatDate", () => {
     const d = new Date(2026, 0, 5, 8, 3);
     expect(formatDate(d)).toBe("05/01/2026");
     expect(formatDateTime(d)).toBe("05/01/2026, 08:03");
+  });
+});
+
+describe("HookInput", () => {
+  it("chỉ bắt buộc câu Hook, ô trống thành null", () => {
+    expect(HookInput.parse({ hook_text: " Đếm cùng mình nhé ", hook_type: "", category: " " })).toEqual({
+      hook_text: "Đếm cùng mình nhé",
+      hook_type: null,
+      category: null,
+      context: null,
+    });
+    expect(HookInput.safeParse({ hook_text: "  " }).success).toBe(false);
+  });
+
+  it("chặn loại Hook lạ", () => {
+    expect(HookInput.safeParse({ hook_text: "a", hook_type: "before_after" }).success).toBe(true);
+    expect(HookInput.safeParse({ hook_text: "a", hook_type: "viral" }).success).toBe(false);
   });
 });
 

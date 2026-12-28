@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import postgres from "postgres";
 import { z } from "zod";
 import type { ActionResult } from "@/app/products/actions";
-import { sql } from "@/lib/db";
+import { isMissingReference, sql } from "@/lib/db";
 import { linkKind, type LinkKind } from "@/lib/links";
 import { RELATED_KINDS, searchRelated, type RelatedItem, type RelatedKind } from "@/lib/related";
 import {
@@ -22,14 +21,12 @@ import { videoName } from "@/lib/videos";
 
 const Id = z.uuid("Id video không hợp lệ");
 
-/** Bảng của sản phẩm cũng hiện tên, lượt xem của video liên quan. */
+/** Bảng của sản phẩm cũng hiện tên, lượt xem của video liên quan; trang Hook hiện tên video nguồn. */
 function refresh() {
   revalidatePath("/videos");
   revalidatePath("/products", "layout");
+  revalidatePath("/hooks");
 }
-
-/** Bản ghi được trỏ tới đã bị xóa (ở tab khác) trong lúc đang mở. */
-const isMissingReference = (e: unknown) => e instanceof postgres.PostgresError && e.code === "23503";
 
 export type LinkInfo = {
   url: string;

@@ -108,6 +108,40 @@ export const VideoDetails = z.object({
 });
 export type VideoFormValues = z.input<typeof VideoDetails>;
 
+/** Loại Hook. Thứ tự này cũng là thứ tự nhóm ở /hooks. */
+export const HOOK_TYPES = [
+  "curiosity",
+  "problem",
+  "benefit",
+  "comparison",
+  "storytelling",
+  "social_proof",
+  "demonstration",
+  "shock",
+  "before_after",
+] as const;
+export type HookType = (typeof HOOK_TYPES)[number];
+
+export const HOOK_TYPE_LABELS: Record<HookType, string> = {
+  curiosity: "Gây tò mò",
+  problem: "Nêu vấn đề",
+  benefit: "Nêu lợi ích",
+  comparison: "So sánh",
+  storytelling: "Kể chuyện",
+  social_proof: "Nhiều người dùng",
+  demonstration: "Trình diễn",
+  shock: "Gây sốc",
+  before_after: "Trước và sau",
+};
+
+export const HookInput = z.object({
+  hook_text: z.string().trim().min(1, "Nhập câu Hook"),
+  hook_type: optText.pipe(z.enum(HOOK_TYPES, "Loại Hook không hợp lệ").nullable()),
+  category: optText,
+  context: optText,
+});
+export type HookFormValues = z.input<typeof HookInput>;
+
 const metric = z
   .string()
   .trim()
