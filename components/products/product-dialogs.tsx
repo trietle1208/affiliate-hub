@@ -15,7 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ProductFormValues } from "@/lib/schemas";
-import { shortcutBlocked } from "@/lib/shortcuts";
 import { productNotes } from "./notes";
 import { ProductForm } from "./product-form";
 
@@ -39,34 +38,6 @@ export function AddProductButton({ variant = "default" }: { variant?: "default" 
     <>
       <Button variant={variant} onClick={() => setOpen(true)}>
         <PlusIcon /> Thêm sản phẩm
-      </Button>
-      <AddDialog open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-/** Nút Thêm nhanh ở menu trái, mở được bằng phím N. */
-export function QuickAddButton() {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "n" || e.repeat || shortcutBlocked(e)) return;
-      if (document.activeElement?.closest("[role=combobox]")) return; // ô chọn dùng chữ cái để nhảy tới mục
-      e.preventDefault();
-      setOpen(true);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  return (
-    <>
-      <Button variant="outline" className="justify-between px-2.5" aria-keyshortcuts="n" onClick={() => setOpen(true)}>
-        <span className="flex items-center gap-2">
-          <PlusIcon /> Thêm nhanh
-        </span>
-        <kbd className="font-sans text-xs font-medium text-muted-foreground">N</kbd>
       </Button>
       <AddDialog open={open} onOpenChange={setOpen} />
     </>

@@ -116,7 +116,7 @@ export function InlineField({
         aria-invalid={!!error}
         aria-describedby={error ? `${uid}-error` : undefined}
         inputMode={field === "category" ? undefined : "decimal"}
-        list={field === "category" ? "product-categories" : undefined}
+        list={field === "category" ? "categories" : undefined}
         autoComplete="off"
         readOnly={pending}
         value={text}

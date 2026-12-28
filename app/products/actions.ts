@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCriteria } from "@/lib/criteria";
 import { sql } from "@/lib/db";
-import { parseInlineField, ProductInput, RatingsInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
+import { fieldErrors, parseInlineField, ProductInput, RatingsInput, type InlineField, type ProductFormValues } from "@/lib/schemas";
 import { computeScore, type Ratings } from "@/lib/scoring";
 
 export type ActionResult =
-  | { ok: true }
+  /** `id`: bản ghi vừa tạo, để thông báo có nút Mở. */
+  | { ok: true; id?: string }
   | { ok: false; message: string; errors?: Record<string, string> };
 
 const Id = z.uuid("Id sản phẩm không hợp lệ");
@@ -16,18 +17,15 @@ const Id = z.uuid("Id sản phẩm không hợp lệ");
 function parse(input: unknown): { data: z.output<typeof ProductInput> } | { fail: ActionResult } {
   const r = ProductInput.safeParse(input);
   if (r.success) return { data: r.data };
-  const errors = Object.fromEntries(
-    Object.entries(z.flattenError(r.error).fieldErrors).map(([k, v]) => [k, v?.[0] ?? ""]),
-  );
-  return { fail: { ok: false, message: "Dữ liệu chưa hợp lệ", errors } };
+  return { fail: { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(r.error) } };
 }
 
 export async function createProduct(input: ProductFormValues): Promise<ActionResult> {
   const p = parse(input);
   if ("fail" in p) return p.fail;
-  await sql`insert into products ${sql(p.data)}`;
+  const [{ id }] = await sql<{ id: string }[]>`insert into products ${sql(p.data)} returning id`;
   revalidatePath("/products", "layout");
-  return { ok: true };
+  return { ok: true, id };
 }
 
 export async function updateProduct(id: string, input: ProductFormValues): Promise<ActionResult> {

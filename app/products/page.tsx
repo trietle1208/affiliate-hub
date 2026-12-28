@@ -99,11 +99,6 @@ async function ProductList({ searchParams }: { searchParams: PageProps<"/product
 
   return (
     <>
-      <datalist id="product-categories">
-        {categoryNames.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
       <ProductsToolbar
         filters={view}
         categories={categoryNames}

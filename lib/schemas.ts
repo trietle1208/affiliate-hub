@@ -67,6 +67,55 @@ export function parseInlineField(field: unknown, value: unknown) {
 /** Giá trị form (toàn chuỗi) — đầu vào của schema. */
 export type ProductFormValues = z.input<typeof ProductInput>;
 
+/** Loại nội dung của video tham khảo. */
+export const CONTENT_TYPES = [
+  "review",
+  "demo",
+  "problem_solution",
+  "comparison",
+  "unboxing",
+  "storytelling",
+  "before_after",
+  "testimonial",
+] as const;
+export type ContentType = (typeof CONTENT_TYPES)[number];
+
+export const CONTENT_TYPE_LABELS: Record<ContentType, string> = {
+  review: "Đánh giá",
+  demo: "Trình diễn",
+  problem_solution: "Vấn đề và giải pháp",
+  comparison: "So sánh",
+  unboxing: "Mở hộp",
+  storytelling: "Kể chuyện",
+  before_after: "Trước và sau",
+  testimonial: "Người dùng chia sẻ",
+};
+
+export const LinkInput = z
+  .string()
+  .trim()
+  .max(2000, "Link quá dài")
+  .pipe(z.url({ protocol: /^https?$/, message: "Link không hợp lệ (cần http/https)" }));
+
+/** Phần sửa được của video. Link là khóa của bản ghi nên chỉ nhập lúc thêm. */
+export const VideoDetails = z.object({
+  title: optText,
+  creator_name: optText,
+  category: optText,
+  content_type: optText.pipe(z.enum(CONTENT_TYPES, "Loại nội dung không hợp lệ").nullable()),
+  notes: optText,
+});
+export type VideoFormValues = z.input<typeof VideoDetails>;
+
+/** Lỗi đầu tiên của từng trường, để hiện ngay dưới ô nhập. */
+export const fieldErrors = (error: z.ZodError) =>
+  Object.fromEntries(
+    Object.entries(z.flattenError(error).fieldErrors as Record<string, string[] | undefined>).map(([k, v]) => [
+      k,
+      v?.[0] ?? "",
+    ]),
+  );
+
 export const RatingsInput = z.record(z.string(), z.number().int().min(1).max(10));
 
 /** Một dòng ở Cài đặt, phần Chấm điểm. Thứ tự là vị trí trong danh sách gửi lên. */

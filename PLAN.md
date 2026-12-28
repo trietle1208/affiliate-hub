@@ -30,6 +30,8 @@ Thiết kế trong chat hợp lý nhưng rộng cho một người dùng. Em gi�
 
 **Thêm vào** (chat chưa nói): **TikTok oEmbed** (`https://www.tiktok.com/oembed?url=...`) là endpoint công khai, hợp lệ, trả về title, author, thumbnail → Quick Save Video chỉ cần dán link.
 
+> Cập nhật 28/12/2026: TikTok đã đổi oEmbed, link video giờ chỉ trả mã nhúng, không còn title, author, thumbnail ([tài liệu](https://developers.tiktok.com/doc/embed-videos/)). App lấy người đăng từ link, tiêu đề nhập tay, video chưa có ảnh. Code vẫn đọc các trường này nếu TikTok trả lại.
+
 ---
 
 ## 2. Stack & ngôn ngữ
