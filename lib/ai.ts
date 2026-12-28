@@ -43,7 +43,7 @@ function errorMessage(e: unknown) {
 }
 
 /** Hỏi một câu, nhận JSON đúng `schema`. `input` là tên phần có thể rút ngắn khi quá dài. */
-async function ask<T>(
+export async function ask<T>(
   name: string,
   { schema, system, content, input }: { schema: z.ZodType<T>; system: string; content: string; input: string },
   signal?: AbortSignal,

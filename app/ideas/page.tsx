@@ -25,7 +25,7 @@ import { formatDecimal, likePattern } from "@/lib/utils";
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
-/** `seconds`: tổng số giây trong cấu trúc của Brief. */
+/** `seconds`: tổng số giây của kịch bản mới nhất, chưa có thì theo cấu trúc của Brief. */
 type Row = IdeaRow & { videos: number; seconds: number | null };
 
 function IdeasTable({ rows }: { rows: Row[] }) {
@@ -102,7 +102,9 @@ async function IdeaList({ searchParams }: { searchParams: PageProps<"/ideas">["s
     sql<Row[]>`
       select ${ideaColumns},
         (select count(*)::int from idea_videos where idea_id = i.id) as videos,
-        (select sum((s->>'seconds')::float8) from jsonb_array_elements(i.brief->'structure') s) as seconds
+        (select sum((s->>'seconds')::float8) from jsonb_array_elements(coalesce(
+          (select scenes from idea_scripts where idea_id = i.id order by created_at desc limit 1),
+          i.brief->'structure')) s) as seconds
       from content_ideas i left join products p on p.id = i.product_id
       where true
         ${q ? sql`and i.title ilike ${likePattern(q)}` : sql``}

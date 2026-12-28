@@ -67,6 +67,26 @@ describe("createDraftStore", () => {
     expect(store.get("a")?.status).toBe("saved");
   });
 
+  it("settle chờ cả phần gõ thêm trong lúc lưu, và báo khi lưu lỗi", async () => {
+    const { store, calls } = setup();
+    const done = vi.fn();
+    expect(await store.settle("a")).toBe(true); // chưa có gì để lưu
+
+    store.edit("a", "1", "A");
+    void store.settle("a").then(done);
+    store.edit("a", "12", "A");
+    await calls[0].finish(null);
+    expect(done).not.toHaveBeenCalled();
+    await calls[1].finish(null);
+    expect(done).toHaveBeenCalledWith(true);
+
+    store.edit("a", "123", "A");
+    void store.settle("a").then(done);
+    await calls[2].finish("hỏng");
+    expect(done).toHaveBeenLastCalledWith(false);
+    expect(store.get("a")?.text).toBe("123");
+  });
+
   it("đổi sang mục khác không làm mất bản nháp của mục trước", async () => {
     const { store, calls } = setup();
     store.edit("a", "của A", "A");

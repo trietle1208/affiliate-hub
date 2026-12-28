@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { moveResult, nextStep, STAGE_LABELS, type IdeaRow } from "@/lib/ideas";
 import { fieldRule, IDEA_STAGES, PostedInput, type IdeaStage, type PostedFormValues } from "@/lib/schemas";
 import { dropBriefDraft } from "./brief-store";
+import { dropScriptDraft } from "./script-store";
 
 function PostedForm({ idea, onClose }: { idea: IdeaRow; onClose: () => void }) {
   const uid = useId();
@@ -220,6 +221,7 @@ export function WorkspaceActions({ idea }: { idea: IdeaRow }) {
         if (!r.ok) return void toast.error(r.message);
         ideaNotes.discard(idea.id);
         dropBriefDraft(idea.id);
+        dropScriptDraft(idea.id);
         toast.success(`Đã xóa “${idea.title}”`);
         router.replace("/ideas");
       } catch {
@@ -246,7 +248,7 @@ export function WorkspaceActions({ idea }: { idea: IdeaRow }) {
           <DialogHeader>
             <DialogTitle>Xóa ý tưởng này?</DialogTitle>
             <DialogDescription className="break-words">
-              “{idea.title}” cùng Brief và ghi chú sẽ mất, không khôi phục được. Sản phẩm và video tham khảo vẫn còn.
+              “{idea.title}” cùng Brief, mọi phiên bản kịch bản và ghi chú sẽ mất, không khôi phục được. Sản phẩm và video tham khảo vẫn còn.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

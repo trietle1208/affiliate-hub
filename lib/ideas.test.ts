@@ -6,6 +6,8 @@ const idea = (stage: IdeaStage, over: object = {}) => ({
   stage,
   product_id: "p" as string | null,
   has_brief: true,
+  has_script: false,
+  script_locked: false,
   posted_url: null as string | null,
   ...over,
 });
@@ -14,7 +16,8 @@ describe("nextStep", () => {
   it("mỗi giai đoạn có đúng một bước tiếp theo", () => {
     expect(nextStep(idea("idea", { product_id: null }))?.label).toBe("Gắn sản phẩm");
     expect(nextStep(idea("idea", { has_brief: false }))).toEqual({ label: "Tạo Brief", to: "brief" });
-    expect(nextStep(idea("brief"))?.to).toBe("script");
+    expect(nextStep(idea("brief"))).toEqual({ label: "Viết kịch bản", to: "script" });
+    expect(nextStep(idea("brief", { has_script: true }))).toEqual({ label: "Viết tiếp kịch bản", to: "script" });
     expect(nextStep(idea("script"))?.to).toBe("filmed");
     expect(nextStep(idea("filmed"))?.to).toBe("posted");
   });
@@ -35,9 +38,10 @@ describe("moveResult", () => {
     expect(moveResult(idea("idea"), "brief")).toBe("move");
   });
 
-  it("tiến sang Kịch bản thì mở tab", () => {
+  it("tiến sang Kịch bản: chưa chốt thì mở tab, chốt rồi thì chuyển", () => {
     expect(moveResult(idea("idea"), "script")).toBe("script");
-    expect(moveResult(idea("brief"), "script")).toBe("script");
+    expect(moveResult(idea("brief", { has_script: true }), "script")).toBe("script");
+    expect(moveResult(idea("brief", { has_script: true, script_locked: true }), "script")).toBe("move");
   });
 
   it("sang Đã dựng, Đã đăng thì chuyển ngay, kể cả khi chưa có Brief", () => {

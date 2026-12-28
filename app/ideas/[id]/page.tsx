@@ -5,6 +5,7 @@ import { z } from "zod";
 import { renameIdea } from "@/app/ideas/actions";
 import { BriefTab } from "@/components/ideas/brief-form";
 import { WorkspaceActions } from "@/components/ideas/idea-actions";
+import { ScriptTab } from "@/components/ideas/script-tab";
 import { StageBar } from "@/components/ideas/stage-bar";
 import { WorkspaceNextStep, WorkspaceTabs } from "@/components/ideas/workspace-tabs";
 import { InlineEdit } from "@/components/products/inline-field";
@@ -18,7 +19,8 @@ import { sql } from "@/lib/db";
 import { nextStep, type IdeaRow } from "@/lib/ideas";
 import { ideaColumns } from "@/lib/ideas-db";
 import { productOfIdea, videosOfIdea } from "@/lib/related";
-import { ContentBriefSchema } from "@/lib/schemas";
+import { AiSettings, ContentBriefSchema, ScriptVersion } from "@/lib/schemas";
+import { targetSeconds } from "@/lib/script";
 import { formatVND } from "@/lib/utils";
 
 type Row = IdeaRow & {
@@ -62,7 +64,7 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
   const { id } = await params;
   // Id không phải uuid sẽ làm Postgres báo lỗi cú pháp thay vì trả 0 dòng.
   if (!z.uuid().safeParse(id).success) notFound();
-  const [[idea], product, videos, analyses] = await Promise.all([
+  const [[idea], product, videos, analyses, scripts, [settings]] = await Promise.all([
     sql<Row[]>`
       select ${ideaColumns}, i.notes, i.brief, p.sale_price, p.estimated_commission, p.score
       from content_ideas i left join products p on p.id = i.product_id where i.id = ${id}`,
@@ -72,10 +74,18 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
       select distinct on (video_id) video_id, hook_text, selling_angle, result->>'key_takeaway' as key_takeaway
       from video_analyses where video_id in (select video_id from idea_videos where idea_id = ${id})
       order by video_id, created_at desc`,
+    // shortcut: gửi cả nội dung mọi phiên bản mỗi lần lưu, tách ra tải riêng khi một ý tưởng có vài trăm phiên bản
+    sql`
+      select id, hook, scenes, issues, origin, origin_scene, locked_at, created_at
+      from idea_scripts where idea_id = ${id} order by created_at desc`,
+    sql<{ ai: unknown }[]>`select ai from app_settings`,
   ]);
   if (!idea) notFound();
 
-  const { notes, brief, sale_price, estimated_commission, score, ...row } = idea;
+  const { notes, brief: savedBrief, sale_price, estimated_commission, score, ...row } = idea;
+  const brief = ContentBriefSchema.safeParse(savedBrief).data ?? null;
+  const versions = z.array(ScriptVersion).parse(scripts);
+  const ai = AiSettings.parse(settings?.ai ?? {});
   return (
     // key theo ý tưởng: tên và Brief đang sửa của ý tưởng này không được mang sang ý tưởng khác
     <div key={id} data-workspace className="flex h-screen flex-col">
@@ -87,7 +97,7 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
         </h1>
         <div className="flex shrink-0 items-center gap-2">
           <WorkspaceActions idea={row} />
-          <WorkspaceNextStep idea={row} />
+          <WorkspaceNextStep idea={row} script={versions[0] ?? null} />
         </div>
       </header>
       <div className="flex h-12 shrink-0 items-center border-b bg-card px-6">
@@ -137,13 +147,24 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
           brief={
             <BriefTab
               id={id}
-              saved={ContentBriefSchema.safeParse(brief).data ?? null}
+              saved={brief}
               primary={!row.dropped && nextStep(row)?.to === "brief"}
               notice={
                 analyses.length > 0
                   ? null
                   : `Chưa có video tham khảo nào đã phân tích. Brief chỉ dựa trên ${product.length > 0 ? "thông tin sản phẩm" : "tên ý tưởng và ghi chú"}.`
               }
+            />
+          }
+          script={
+            <ScriptTab
+              id={id}
+              title={row.title}
+              versions={versions}
+              hasBrief={!!brief}
+              primary={!row.dropped && nextStep(row)?.to === "script"}
+              target={targetSeconds(brief, ai.duration_seconds)}
+              maxSeconds={ai.max_scene_seconds}
             />
           }
         />

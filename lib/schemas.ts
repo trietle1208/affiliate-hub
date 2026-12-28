@@ -233,6 +233,78 @@ export type ContentBrief = z.output<typeof ContentBriefSchema>;
 
 export const BriefInput = z.object({ idea_id: z.uuid("Id ý tưởng không hợp lệ") });
 
+/** Vai trò của một cảnh trong kịch bản. */
+export const SCENE_ROLES = ["hook", "problem", "solution", "proof", "cta"] as const satisfies SegmentLabel[];
+export type SceneRole = (typeof SCENE_ROLES)[number];
+export const SCENE_ROLE_LABELS = Object.fromEntries(SCENE_ROLES.map((r) => [r, SEGMENT_LABELS[r]])) as Record<SceneRole, string>;
+
+const SceneText = z.object({ line: z.string(), visual: z.string(), on_screen: z.string(), prompt: z.string() });
+
+// Khuôn cho output của Claude khi viết kịch bản. `scene` là số thứ tự cảnh, từ 1.
+const AiHook = z.object({ type: z.enum(HOOK_TYPES, "Loại Hook không hợp lệ"), text: z.string().trim().min(1), reason: z.string() });
+export const AiHooks = z.object({
+  hooks: z
+    .array(AiHook)
+    .length(3)
+    .refine((hooks) => new Set(hooks.map((h) => h.type)).size === hooks.length, "Các Hook phải khác loại nhau"),
+});
+export const AiScenes = z.object({
+  scenes: z.array(SceneText.extend({ role: z.enum(SCENE_ROLES), seconds: z.number() })).min(1),
+});
+export const AiScene = SceneText.extend({ line: z.string().trim().min(1) });
+export const AiPrompts = z.object({ prompts: z.array(z.object({ scene: z.number().int(), prompt: z.string().trim().min(1) })) });
+export const AiIssues = z.object({
+  issues: z.array(z.object({ scene: z.number().int(), message: z.string().trim().min(1), suggestion: z.string() })),
+});
+
+/** `type` trống khi người dùng tự viết Hook. */
+const ScriptHook = AiHook.extend({ type: AiHook.shape.type.nullable(), text: z.string().trim().min(1, "Chọn hoặc viết câu Hook trước") });
+export type ScriptHook = z.output<typeof ScriptHook>;
+
+/** `id` giữ nguyên khi đổi thứ tự, để nhận xét và so sánh phiên bản trỏ đúng cảnh. */
+export const ScriptScene = SceneText.extend({
+  id: z.string().min(1).max(50),
+  role: z.enum(SCENE_ROLES, "Vai trò không hợp lệ"),
+  seconds: z.number("Phải là số").int("Phải là số nguyên").min(1, "Tối thiểu 1").max(600, "Tối đa 600"),
+  prompt_stale: z.boolean(),
+});
+export type ScriptScene = z.output<typeof ScriptScene>;
+
+const ScriptIssue = z.object({ scene: z.string(), message: z.string(), suggestion: z.string(), resolved: z.boolean() });
+export type ScriptIssue = z.output<typeof ScriptIssue>;
+
+/** Các cột nội dung của `idea_scripts`. */
+const Script = z.object({ hook: ScriptHook, scenes: z.array(ScriptScene).max(600), issues: z.array(ScriptIssue) });
+export type Script = z.output<typeof Script>;
+
+export const SCRIPT_ORIGINS = ["ai_write", "ai_rewrite", "ai_prompt", "manual", "restore"] as const;
+
+/** Một lần lưu. `origin_scene` là số thứ tự cảnh khi AI viết lại một cảnh. */
+export const ScriptInput = Script.extend({
+  origin: z.enum(SCRIPT_ORIGINS),
+  origin_scene: z.number().int().min(1).nullable(),
+});
+export type ScriptInput = z.output<typeof ScriptInput>;
+
+/** Một dòng đọc từ `idea_scripts`. */
+export const ScriptVersion = ScriptInput.extend({ id: z.uuid(), locked_at: z.date().nullable(), created_at: z.date() });
+export type ScriptVersion = z.output<typeof ScriptVersion>;
+
+/** Việc nhờ Claude ở tab Kịch bản. Gửi nội dung đang hiện trên màn hình, kể cả phần chưa lưu xong. */
+const onScript = BriefInput.extend({ hook: ScriptHook, scenes: Script.shape.scenes });
+export const ScriptTask = z.discriminatedUnion("task", [
+  BriefInput.extend({ task: z.literal("hooks") }),
+  BriefInput.extend({ task: z.literal("write"), hook: ScriptHook }),
+  onScript.extend({
+    task: z.literal("rewrite"),
+    scene: z.string(),
+    request: z.string().trim().min(1, "Nhập yêu cầu viết lại").max(1000, "Yêu cầu tối đa 1.000 ký tự"),
+  }),
+  onScript.extend({ task: z.literal("prompts") }),
+  onScript.extend({ task: z.literal("review") }),
+]);
+export type ScriptTask = z.output<typeof ScriptTask>;
+
 const metric = z
   .string()
   .trim()

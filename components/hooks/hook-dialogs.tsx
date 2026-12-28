@@ -9,6 +9,7 @@ import type { ActionResult } from "@/app/products/actions";
 import { CreateIdeaButton } from "@/components/ideas/create-idea-button";
 import { textareaClass } from "@/components/products/product-form";
 import { SaveFormFooter, useSaveForm } from "@/components/save-form";
+import { copyText } from "@/components/copy-text";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -208,15 +209,6 @@ function FavoriteButton({ hook }: { hook: HookRow }) {
   );
 }
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success("Đã copy Hook");
-  } catch {
-    toast.error("Không copy được. Bôi đen câu Hook rồi bấm Ctrl C");
-  }
-}
-
 /** Yêu thích, Copy, dùng cho ý tưởng mới, sửa, xóa. Dùng ở bảng Hook và ở bảng bên phải của video. */
 export function HookActions({ hook }: { hook: HookRow }) {
   const [editing, setEditing] = useState(false);
@@ -225,7 +217,7 @@ export function HookActions({ hook }: { hook: HookRow }) {
   return (
     <div className="flex justify-end gap-1">
       <FavoriteButton hook={hook} />
-      <Button variant="outline" size="sm" aria-label={`Copy ${hook_text}`} onClick={() => copy(hook_text)}>
+      <Button variant="outline" size="sm" aria-label={`Copy ${hook_text}`} onClick={() => copyText(hook_text, "Đã copy Hook")}>
         <CopyIcon /> Copy
       </Button>
       <CreateIdeaButton

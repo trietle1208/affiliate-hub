@@ -6,7 +6,19 @@ import type { ActionResult } from "@/app/products/actions";
 import { isMissingReference, sql } from "@/lib/db";
 import { moveResult, type IdeaRow } from "@/lib/ideas";
 import { RELATED_KINDS, type RelatedKind } from "@/lib/related";
-import { ContentBriefSchema, fieldErrors, IDEA_STAGES, IdeaInput, PostedInput, type ContentBrief, type IdeaStage } from "@/lib/schemas";
+import {
+  ContentBriefSchema,
+  fieldErrors,
+  IDEA_STAGES,
+  IdeaInput,
+  PostedInput,
+  SCENE_ROLE_LABELS,
+  ScriptInput,
+  type ContentBrief,
+  type IdeaStage,
+  type ScriptScene,
+} from "@/lib/schemas";
+import { missingRoles } from "@/lib/script";
 
 const Id = z.uuid();
 const INVALID: ActionResult = { ok: false, message: "Dữ liệu không hợp lệ" };
@@ -107,6 +119,74 @@ export async function saveBrief(id: string, brief: ContentBrief): Promise<Action
   return { ok: true };
 }
 
+/**
+ * Lưu kịch bản. Sửa tay thì ghi tiếp vào phiên bản "Lưu tay" mới nhất; bản do AI viết, bản khôi phục và bản đã chốt
+ * không bao giờ bị ghi đè, sửa lên chúng là thêm phiên bản. Chỉ đổi nhận xét thì không tính là sửa.
+ */
+export async function saveScript(id: string, input: ScriptInput): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  if (!idOk.success) return INVALID;
+  const p = ScriptInput.safeParse(input);
+  if (!p.success) return { ok: false, message: p.error.issues[0].message };
+  const { origin, origin_scene, ...script } = p.data;
+  const hook = sql.json(script.hook);
+  const scenes = sql.json(script.scenes);
+  const issues = sql.json(script.issues);
+
+  const found = await sql.begin(async (tx) => {
+    // Khóa ý tưởng để hai lượt lưu cùng lúc không tạo hai phiên bản
+    const [idea] = await tx`select id from content_ideas where id = ${idOk.data} for update`;
+    if (!idea) return false;
+    if (origin === "manual") {
+      const [last] = await tx<{ id: string; open: boolean; same: boolean }[]>`
+        select id, origin = 'manual' and locked_at is null as open, hook = ${hook} and scenes = ${scenes} as same
+        from idea_scripts where idea_id = ${idOk.data} order by created_at desc limit 1`;
+      if (last?.same) {
+        await tx`update idea_scripts set issues = ${issues} where id = ${last.id}`;
+        return true;
+      }
+      if (last?.open) {
+        await tx`
+          update idea_scripts set hook = ${hook}, scenes = ${scenes}, issues = ${issues}, created_at = clock_timestamp()
+          where id = ${last.id}`;
+        return true;
+      }
+    }
+    await tx`
+      insert into idea_scripts (idea_id, hook, scenes, issues, origin, origin_scene)
+      values (${idOk.data}, ${hook}, ${scenes}, ${issues}, ${origin}, ${origin_scene})`;
+    return true;
+  });
+  if (!found) return NOT_FOUND;
+  refresh();
+  return { ok: true };
+}
+
+/** Chốt phiên bản mới nhất và sang giai đoạn Kịch bản; ý tưởng đã đi xa hơn thì giữ nguyên giai đoạn. */
+export async function lockScript(id: string): Promise<ActionResult> {
+  const idOk = Id.safeParse(id);
+  if (!idOk.success) return INVALID;
+  const error = await sql.begin(async (tx) => {
+    const [idea] = await tx<{ dropped: boolean }[]>`
+      select dropped_at is not null as dropped from content_ideas where id = ${idOk.data} for update`;
+    if (!idea) return "Không tìm thấy ý tưởng";
+    if (idea.dropped) return "Ý tưởng này đã bỏ, khôi phục trước rồi mới chốt được";
+    const [last] = await tx<{ id: string; scenes: ScriptScene[] }[]>`
+      select id, scenes from idea_scripts where idea_id = ${idOk.data} order by created_at desc limit 1`;
+    if (!last) return "Ý tưởng này chưa có kịch bản";
+    const missing = missingRoles(last.scenes);
+    if (missing.length > 0) return `Còn thiếu lời thoại cho ${missing.map((r) => SCENE_ROLE_LABELS[r]).join(", ")}`;
+    await tx`update idea_scripts set locked_at = now() where id = ${last.id}`;
+    await tx`
+      update content_ideas set stage = 'script', stage_changed_at = now()
+      where id = ${idOk.data} and stage in ('idea', 'brief')`;
+    return null;
+  });
+  if (error) return { ok: false, message: error };
+  refresh();
+  return { ok: true };
+}
+
 /** `postedUrl` chỉ dùng khi sang Đã đăng, trống là chưa có link. */
 export async function moveIdea(id: string, to: IdeaStage, postedUrl = ""): Promise<ActionResult> {
   const p = z.object({ id: Id, to: z.enum(IDEA_STAGES) }).safeParse({ id, to });
@@ -114,9 +194,10 @@ export async function moveIdea(id: string, to: IdeaStage, postedUrl = ""): Promi
   const link = PostedInput.safeParse({ posted_url: postedUrl });
   if (!link.success) return { ok: false, message: "Dữ liệu chưa hợp lệ", errors: fieldErrors(link.error) };
 
-  const [idea] = await sql<Pick<IdeaRow, "stage" | "has_brief" | "dropped">[]>`
-    select stage, brief is not null as has_brief, dropped_at is not null as dropped
-    from content_ideas where id = ${p.data.id}`;
+  const [idea] = await sql<Pick<IdeaRow, "stage" | "has_brief" | "script_locked" | "dropped">[]>`
+    select stage, brief is not null as has_brief, dropped_at is not null as dropped,
+      exists (select from idea_scripts where idea_id = i.id and locked_at is not null) as script_locked
+    from content_ideas i where id = ${p.data.id}`;
   if (!idea) return NOT_FOUND;
   if (idea.dropped) return { ok: false, message: "Ý tưởng này đã bỏ, khôi phục trước rồi mới chuyển được" };
   const result = moveResult(idea, p.data.to);

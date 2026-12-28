@@ -69,6 +69,21 @@ export function createAiDrafts<T extends object>(hasUnsaved: (draft: T) => boole
   };
 }
 
+/** AI lỗi: lý do, điều được giữ lại và nút Thử lại. Không hiện gì khi không lỗi hoặc đang chạy. */
+export function AiRunError({ draft, kept, onRetry }: { draft: Run | undefined; kept: string; onRetry: () => void }) {
+  if (!draft?.error || draft.run) return null;
+  return (
+    <div role="alert" className="flex items-center gap-2 rounded-md bg-tone-danger-bg px-3 py-2 text-tone-danger-fg">
+      <p className="min-w-0 flex-1 break-words">
+        {draft.error}. {kept}
+      </p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Thử lại
+      </Button>
+    </div>
+  );
+}
+
 /** Nút gọi AI, kèm Hủy khi đang chạy và Thử lại khi lỗi. */
 export function AiRunControls({
   draft,
@@ -110,16 +125,7 @@ export function AiRunControls({
           {running && `${status}, có thể mất khoảng một phút.`}
         </p>
       </div>
-      {draft?.error && !running && (
-        <div role="alert" className="flex items-center gap-2 rounded-md bg-tone-danger-bg px-3 py-2 text-tone-danger-fg">
-          <p className="min-w-0 flex-1 break-words">
-            {draft.error}. {kept}
-          </p>
-          <Button variant="outline" size="sm" onClick={onRun}>
-            Thử lại
-          </Button>
-        </div>
-      )}
+      <AiRunError draft={draft} kept={kept} onRetry={onRun} />
     </>
   );
 }

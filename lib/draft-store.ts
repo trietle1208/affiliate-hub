@@ -52,6 +52,12 @@ export function createDraftStore({
     }
   }
 
+  function subscribe(id: string, notify: () => void) {
+    const set = listeners.get(id) ?? new Set();
+    listeners.set(id, set.add(notify));
+    return () => void set.delete(notify);
+  }
+
   return {
     get: (id: string) => drafts.get(id),
     edit(id: string, text: string, label: string) {
@@ -66,10 +72,19 @@ export function createDraftStore({
       set(id, undefined);
     },
     hasUnsaved: () => [...drafts.values()].some((d) => d.status !== "saved"),
-    subscribe(id: string, notify: () => void) {
-      const set = listeners.get(id) ?? new Set();
-      listeners.set(id, set.add(notify));
-      return () => void set.delete(notify);
-    },
+    /** Lưu ngay và chờ tới khi không còn gì chưa lưu. false là lưu lỗi, chữ vẫn còn trong bản nháp. */
+    settle: (id: string) =>
+      new Promise<boolean>((resolve) => {
+        const check = () => {
+          const status = drafts.get(id)?.status;
+          if (status === "dirty" || status === "saving") return;
+          stop();
+          resolve(status !== "error");
+        };
+        const stop = subscribe(id, check);
+        void flush(id);
+        check();
+      }),
+    subscribe,
   };
 }

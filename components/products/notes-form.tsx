@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useId, useSyncExternalStore } from "react";
-import { CheckIcon, Loader2Icon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { SaveStatus } from "@/components/save-status";
 import { ideaNotes, productNotes, videoNotes } from "./notes";
 import { textareaClass } from "./product-form";
 
@@ -48,30 +47,7 @@ export function NotesForm({
         aria-describedby={`${uid}-status`}
         className={`${textareaClass} min-h-32`}
       />
-      <div
-        id={`${uid}-status`}
-        role="status"
-        className="flex min-h-7 items-center gap-1 text-xs font-medium text-muted-foreground"
-      >
-        {(draft?.status === "dirty" || draft?.status === "saving") && (
-          <>
-            <Loader2Icon className="size-3 animate-spin" aria-hidden /> Đang lưu
-          </>
-        )}
-        {draft?.status === "saved" && (
-          <>
-            <CheckIcon className="size-3" aria-hidden /> Đã lưu
-          </>
-        )}
-        {failed && (
-          <>
-            <span className="flex-1 text-tone-danger-fg">Chưa lưu được: {draft.error}. Chữ đã gõ vẫn được giữ.</span>
-            <Button variant="outline" size="sm" onClick={() => void notes.flush(id)}>
-              Thử lại
-            </Button>
-          </>
-        )}
-      </div>
+      <SaveStatus id={`${uid}-status`} draft={draft} onRetry={() => void notes.flush(id)} />
     </div>
   );
 }

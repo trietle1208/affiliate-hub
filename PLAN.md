@@ -273,14 +273,15 @@ create table idea_videos (                    -- thay cho source_video_id
   primary key (idea_id, video_id)
 );
 
--- Phase 13: mỗi lần lưu mốc = 1 phiên bản; bản nháp đang sửa là phiên bản mới nhất
+-- Phase 13: mỗi lần AI viết hoặc khôi phục = 1 phiên bản; sửa tay dồn vào một phiên bản "manual" cho tới mốc kế tiếp
 create table idea_scripts (
   id uuid primary key default gen_random_uuid(),
   idea_id uuid not null references content_ideas(id) on delete cascade,
   hook jsonb not null,                        -- {type, text, reason}
-  scenes jsonb not null,                      -- [{role, seconds, line, visual, on_screen, prompt, prompt_stale}]
-  issues jsonb not null default '[]',         -- [{scene, message, suggestion, resolved}]
-  origin text not null,                       -- ai_write, ai_rewrite, manual, restore
+  scenes jsonb not null,                      -- [{id, role, seconds, line, visual, on_screen, prompt, prompt_stale}]
+  issues jsonb not null default '[]',         -- [{scene, message, suggestion, resolved}], scene là id của cảnh
+  origin text not null,                       -- ai_write, ai_rewrite, ai_prompt, manual, restore
+  origin_scene int,                           -- số thứ tự cảnh lúc AI viết lại
   locked_at timestamptz,                      -- lúc bấm Chốt kịch bản
   created_at timestamptz not null default now()
 );
