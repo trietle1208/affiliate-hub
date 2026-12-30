@@ -14,8 +14,9 @@ export type ActionResult =
 
 const Id = z.uuid("Id sản phẩm không hợp lệ");
 
-/** Bảng của video và trang của ý tưởng cũng hiện tên, giá của sản phẩm liên quan. */
+/** Bảng của video và trang của ý tưởng cũng hiện tên, giá của sản phẩm liên quan; Hôm nay hiện việc cần làm. */
 function refresh() {
+  revalidatePath("/");
   revalidatePath("/products", "layout");
   revalidatePath("/videos");
   revalidatePath("/ideas", "layout");

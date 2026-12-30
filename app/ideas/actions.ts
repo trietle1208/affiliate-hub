@@ -24,8 +24,9 @@ const Id = z.uuid();
 const INVALID: ActionResult = { ok: false, message: "Dữ liệu không hợp lệ" };
 const NOT_FOUND: ActionResult = { ok: false, message: "Không tìm thấy ý tưởng" };
 
-/** Màn Sản phẩm hiện số ý tưởng và danh sách ý tưởng của từng sản phẩm. */
+/** Màn Sản phẩm hiện số ý tưởng và danh sách ý tưởng của từng sản phẩm; Hôm nay hiện việc và quy trình. */
 function refresh() {
+  revalidatePath("/");
   revalidatePath("/ideas", "layout");
   revalidatePath("/products", "layout");
 }

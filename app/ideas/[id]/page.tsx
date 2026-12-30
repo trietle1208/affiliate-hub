@@ -12,6 +12,7 @@ import { InlineEdit } from "@/components/products/inline-field";
 import { NotesForm } from "@/components/products/notes-form";
 import { ScoreBadge } from "@/components/products/score-badge";
 import { RelatedItems } from "@/components/related-items";
+import { SearchButton } from "@/components/search";
 import { Info } from "@/components/side-panel";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -96,6 +97,7 @@ async function Workspace({ params }: { params: PageProps<"/ideas/[id]">["params"
           </InlineEdit>
         </h1>
         <div className="flex shrink-0 items-center gap-2">
+          <SearchButton iconOnly />
           <WorkspaceActions idea={row} />
           <WorkspaceNextStep idea={row} script={versions[0] ?? null} />
         </div>

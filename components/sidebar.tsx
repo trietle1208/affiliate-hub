@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const MAIN = [
+export const MAIN = [
   { href: "/", label: "Hôm nay", icon: CalendarCheckIcon },
   { href: "/ideas", label: "Ý tưởng", icon: LightbulbIcon },
   { href: "/products", label: "Sản phẩm", icon: PackageIcon },

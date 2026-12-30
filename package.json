@@ -11,6 +11,8 @@
     "db:up": "docker compose --env-file .env.local up -d --wait",
     "db:migrate": "tsx --env-file=.env.local scripts/migrate.ts",
     "db:seed": "tsx --env-file=.env.local scripts/seed.ts",
+    "db:backup": "tsx --env-file=.env.local scripts/db-dump.ts backup",
+    "db:restore": "tsx --env-file=.env.local scripts/db-dump.ts restore",
     "test": "vitest run"
   },
   "dependencies": {
